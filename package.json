@@ -2,6 +2,7 @@
   "name": "english-cognitive-system",
   "version": "0.1.0",
   "private": true,
+  "packageManager": "pnpm@10.28.0",
   "description": "English Cognitive System monorepo — SLA & Cognitive Neuroscience web frontend + cognitive engine",
   "scripts": {
     "dev": "turbo run dev",
