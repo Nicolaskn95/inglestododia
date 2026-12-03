@@ -1,0 +1,523 @@
+/**
+ * End-to-end typed contracts aligned 1:1 with `services/cognitive-engine`
+ * and `docs/pedagogy-engine.md` / `docs/PRD.md`.
+ */
+
+export type DurationMinutes = 10 | 15 | 20 | 30;
+
+export const DURATION_OPTIONS: readonly DurationMinutes[] = [10, 15, 20, 30] as const;
+
+export type SessionMode = "interview_prep" | "daily_learning";
+
+export type InterviewTrack = "hr_interview" | "tech_interview";
+
+export type DailyLearningTrack = "curated_topics" | "free_topic";
+
+export type SessionTrack = InterviewTrack | DailyLearningTrack;
+
+export type Modality = "speaking" | "writing";
+
+export type SessionBlockId = "warmup" | "production" | "feedback";
+
+export type SessionStatus =
+  | "bootstrapped"
+  | "in_progress"
+  | "completed"
+  | "abandoned";
+
+export type CefrBand = "A2" | "B1" | "B2" | "C1" | "C2";
+
+export type CalibrationMode = "normal" | "downshift";
+
+export type LearningUnitType = "error_node" | "active_chunk";
+
+export type MemoryStage = "declarative" | "procedural";
+
+export type FsrsRating = 1 | 2 | 3 | 4;
+
+export type FeedbackState =
+  | "detected"
+  | "prompted_attempt_1"
+  | "recast_shown"
+  | "reformulation_verified"
+  | "resolved";
+
+export type AllowedHintType =
+  | "metalinguistic_clue"
+  | "clarification_request"
+  | "elicitation";
+
+export type ErrorCategory =
+  | "verb_tense"
+  | "preposition"
+  | "lexical_collocation"
+  | "syntax_order"
+  | "subject_verb_agreement"
+  | "article_determiner"
+  | "conditional_modality"
+  | "morphological_inflection"
+  | "pronunciation_intelligibility";
+
+export type SalienceLevel = "bound" | "contracted" | "homophonous" | "salient";
+
+export type HighlightStyle =
+  | "underline_dotted_bold"
+  | "pill_outline_structural"
+  | "highlight_amber_gap";
+
+export type CuratedTopicCategory =
+  | "everyday_life"
+  | "current_affairs"
+  | "technology"
+  | "opinion_debates"
+  | "real_world_scenarios";
+
+export interface TimeAllocation {
+  readonly duration_minutes: DurationMinutes;
+  readonly total_seconds: number;
+  readonly warmup_seconds: number;
+  readonly production_seconds: number;
+  readonly feedback_seconds: number;
+  readonly warmup_pct: 20;
+  readonly production_pct: 60;
+  readonly feedback_pct: 20;
+  readonly warmup_item_cap: number;
+}
+
+export interface CreateSessionRequest {
+  readonly duration_minutes: DurationMinutes;
+  readonly session_mode: SessionMode;
+  readonly session_track: SessionTrack;
+  readonly modality: Modality;
+  readonly custom_topic?: string | null;
+  readonly selected_curated_topic_id?: string | null;
+}
+
+export interface GamificationSnapshot {
+  readonly current_streak_days: number;
+  readonly longest_streak_days: number;
+  readonly total_xp: number;
+  readonly daily_xp_today: number;
+  readonly daily_goal_xp: number;
+  readonly completed_today: boolean;
+  readonly last_active_local_date?: string | null;
+}
+
+export interface FsrsReadinessSnapshot {
+  readonly due_reviews_today: number;
+  readonly procedural_memory_pct: number;
+  readonly declarative_units_count: number;
+  readonly procedural_units_count: number;
+  readonly estimated_review_seconds: number;
+  readonly calibration_mode: CalibrationMode;
+}
+
+export interface CuratedTopicSuggestion {
+  readonly topic_id: string;
+  readonly title: string;
+  readonly category: CuratedTopicCategory;
+  readonly summary: string;
+  readonly cefr_band: CefrBand;
+  readonly matched_due_targets: number;
+}
+
+export interface HomeDashboardResponse {
+  readonly user_id: string;
+  readonly cefr_band: CefrBand;
+  readonly timezone: string;
+  readonly gamification: GamificationSnapshot;
+  readonly fsrs_readiness: FsrsReadinessSnapshot;
+  readonly curated_topics: readonly CuratedTopicSuggestion[];
+  readonly due_warmup_count: number;
+  readonly active_error_nodes_count: number;
+  readonly procedural_units_count: number;
+  readonly declarative_units_count: number;
+  readonly procedural_migration_rate: number;
+  readonly recommended_duration_minutes: DurationMinutes;
+  readonly recommended_mode: SessionMode;
+  readonly recommended_track: SessionTrack;
+  readonly recommended_modality: Modality;
+  readonly today_curated_topic_preview: string;
+  readonly available_durations: readonly DurationMinutes[];
+}
+
+export type WarmupChallengeKind =
+  | "active_reformulation"
+  | "context_completion"
+  | "spontaneous_anchor";
+
+export interface WarmupItemDTO {
+  readonly unit_id: string;
+  readonly unit_type: LearningUnitType;
+  readonly challenge_kind: WarmupChallengeKind;
+  readonly category_label: string;
+  readonly prompt_instruction: string;
+  readonly context_cue: string;
+  readonly structural_tag: string;
+  readonly days_since_last_seen: number;
+  readonly original_span: string;
+  readonly error_category: ErrorCategory | null;
+  readonly retrievability: number;
+  readonly due_at: string;
+  readonly stability_days: number;
+  readonly memory_stage: MemoryStage;
+  /** Compile-time guardrail: active recall never reveals the target correction upfront. */
+  readonly target_correction?: never;
+  /** Compile-time guardrail: multiple-choice options are forbidden by SLA pedagogy. */
+  readonly options?: never;
+  /** Compile-time guardrail: passive L1 translation flashcards are forbidden. */
+  readonly direct_translation?: never;
+}
+
+export interface NoticingSpan {
+  readonly span_id: string;
+  readonly unit_id?: string | null;
+  readonly start_char: number;
+  readonly end_char: number;
+  readonly surface_text: string;
+  readonly salience_level: SalienceLevel;
+  readonly highlight_style: HighlightStyle;
+  readonly structural_tag: string;
+  readonly contrastive_l2_pair?: string | null;
+  readonly requires_noticing_check: boolean;
+  /** Compile-time guardrail: zero direct L1 translation in Noticing spans. */
+  readonly translation?: never;
+  readonly l1_gloss?: never;
+  readonly portuguese_meaning?: never;
+}
+
+export interface NoticingAnnotationBatch {
+  readonly allow_direct_translation: false;
+  readonly max_highlighted_token_pct: 15;
+  readonly spans: readonly NoticingSpan[];
+}
+
+export interface TargetStructureCue {
+  readonly unit_id: string;
+  readonly structural_tag: string;
+  readonly error_category: ErrorCategory | null;
+  readonly salience_level: SalienceLevel;
+}
+
+export interface WordCountTarget {
+  readonly min_words: number;
+  readonly max_words: number;
+}
+
+export interface TurnDurationTargetSec {
+  readonly min_sec: number;
+  readonly max_sec: number;
+}
+
+export interface ProductionScenarioDTO {
+  readonly scenario_id: string;
+  readonly topic_category: string;
+  readonly topic_title: string;
+  readonly context_brief: string;
+  readonly interviewer_persona: string;
+  readonly opening_prompt: string;
+  readonly follow_up_prompts: readonly string[];
+  readonly support_text: string;
+  readonly tts_style: string;
+  readonly cefr_target: CefrBand;
+  readonly noticing_annotations: NoticingAnnotationBatch;
+  readonly calibration_mode: CalibrationMode;
+  readonly consolidated_count: number;
+  readonly target_count: number;
+  readonly consolidated_ratio_pct: 85 | 90;
+  readonly target_ratio_pct: 15 | 10;
+  readonly i_plus_1_target_ratio: number;
+  readonly target_structures: readonly TargetStructureCue[];
+  readonly word_count_target?: WordCountTarget | null;
+  readonly turn_duration_target_sec?: TurnDurationTargetSec | null;
+}
+
+export interface SessionBootstrapResponse {
+  readonly session_id: string;
+  readonly user_id: string;
+  readonly status: SessionStatus;
+  readonly active_block: SessionBlockId;
+  readonly xp_reward_estimate: number;
+  readonly created_at: string;
+  readonly session_mode: SessionMode;
+  readonly session_track: SessionTrack;
+  readonly modality: Modality;
+  readonly custom_topic?: string | null;
+  readonly time_allocation: TimeAllocation;
+  readonly gamification: GamificationSnapshot;
+  readonly warmup_items: readonly WarmupItemDTO[];
+  readonly completed_warmup_ids?: readonly string[];
+  readonly production_scenario: ProductionScenarioDTO;
+  readonly watchlist_error_ids: readonly string[];
+  readonly pending_error_nodes?: readonly FeedbackTurnResponse[];
+}
+
+/**
+ * 2-Step Corrective Feedback Contracts (Lyster & Saito + Swain).
+ * Compile-time lock prevents `target_correction` from existing on Stage 1 payloads.
+ */
+export interface Stage1PromptResponse {
+  readonly stage: "stage_1_prompt";
+  readonly error_node_id: string;
+  readonly feedback_state: "prompted_attempt_1";
+  readonly attempt_count: 1;
+  readonly original_span: string;
+  readonly error_category: ErrorCategory;
+  readonly hint_type: AllowedHintType;
+  readonly hint_prompt: string;
+  /** Compile-time lock: target_correction is strictly forbidden during Stage 1. */
+  readonly target_correction?: never;
+  /** Compile-time lock: contrastive_explanation is strictly forbidden during Stage 1. */
+  readonly contrastive_explanation?: never;
+}
+
+export interface Stage2RecastResponse {
+  readonly stage: "stage_2_recast";
+  readonly error_node_id: string;
+  readonly feedback_state: "recast_shown";
+  readonly attempt_count: number;
+  readonly original_span: string;
+  readonly error_category: ErrorCategory;
+  readonly target_correction: string;
+  readonly contrastive_explanation: string;
+  readonly requires_original_sentence: true;
+}
+
+export interface ReformulationVerifiedResponse {
+  readonly stage: "verified";
+  readonly error_node_id: string;
+  readonly feedback_state: "reformulation_verified";
+  readonly attempt_count: number;
+  readonly self_repaired: boolean;
+  readonly fsrs_rating_applied: 1 | 2;
+}
+
+export type FeedbackTurnResponse =
+  | Stage1PromptResponse
+  | Stage2RecastResponse
+  | ReformulationVerifiedResponse;
+
+export function isStage1PromptResponse(
+  turn: FeedbackTurnResponse,
+): turn is Stage1PromptResponse {
+  return turn.stage === "stage_1_prompt";
+}
+
+export function isStage2RecastResponse(
+  turn: FeedbackTurnResponse,
+): turn is Stage2RecastResponse {
+  return turn.stage === "stage_2_recast";
+}
+
+export function isReformulationVerifiedResponse(
+  turn: FeedbackTurnResponse,
+): turn is ReformulationVerifiedResponse {
+  return turn.stage === "verified";
+}
+
+/**
+ * Slice 2 — Active Recall Warmup, Multimodal Production (Audio/Text), TTS, and Schmidt Noticing.
+ */
+export interface WarmupSubmitRequest {
+  readonly submission_text: string;
+  readonly modality: Modality;
+  readonly response_latency_ms: number;
+  readonly hesitation_ratio: number;
+  readonly edit_backtrack_count: number;
+  readonly hint_used: boolean;
+}
+
+export interface WarmupEvaluationResponse {
+  readonly session_id: string;
+  readonly unit_id: string;
+  readonly is_correct: boolean;
+  readonly fsrs_rating_applied: 1 | 2 | 3 | null;
+  readonly is_canonical_daily_review: boolean | null;
+  readonly new_stability_days: number | null;
+  readonly new_memory_stage: MemoryStage | null;
+  readonly xp_awarded: number;
+  readonly feedback_turn: Stage1PromptResponse | null;
+  readonly warmup_completed_count: number;
+  readonly warmup_total_count: number;
+  readonly block_completed: boolean;
+  readonly next_block: SessionBlockId;
+  readonly gamification: GamificationSnapshot;
+}
+
+export interface ProductionTurnTextRequest {
+  readonly submission_text: string;
+  readonly response_latency_ms: number;
+  readonly edit_backtrack_count: number;
+}
+
+export interface FluencyMetricsDTO {
+  readonly asr_confidence: number;
+  readonly hesitation_ratio: number;
+  readonly response_latency_ms: number;
+  readonly edit_backtrack_count: number;
+  readonly speech_rate_wpm: number | null;
+  readonly fluency_summary: string;
+}
+
+export interface ProductionTurnResponse {
+  readonly session_id: string;
+  readonly turn_id: string;
+  readonly turn_number: number;
+  readonly modality: Modality;
+  readonly transcript: string;
+  readonly word_count: number;
+  readonly fluency_metrics: FluencyMetricsDTO;
+  readonly interlocutor_followup: string;
+  readonly noticing_annotations: NoticingAnnotationBatch;
+  readonly pending_error_nodes: readonly Stage1PromptResponse[];
+  readonly chunks_noticed_count: number;
+  readonly xp_awarded: number;
+  readonly ready_for_feedback_block: boolean;
+  readonly gamification: GamificationSnapshot;
+}
+
+export type TtsPersona = "hr_recruiter" | "tech_interviewer" | "daily_partner";
+
+export interface TtsSynthesizeRequest {
+  readonly text: string;
+  readonly persona: TtsPersona;
+}
+
+export interface NoticingConfirmRequest {
+  readonly user_response: string;
+}
+
+export interface NoticingConfirmResponse {
+  readonly span_id: string;
+  readonly unit_id: string | null;
+  readonly noticed: true;
+  readonly confirmed_at: string;
+  readonly fsrs_eligible: boolean;
+}
+
+export interface NoticingActivateResponse {
+  readonly session_id: string;
+  readonly remaining_seconds_by_span: Readonly<Record<string, number>>;
+}
+
+/**
+ * Slice 3 — 2-Step Corrective Feedback Attempt, Atomic Session Completion, and Daily Diagnostic Summary.
+ */
+export interface SubmitFeedbackAttemptRequest {
+  readonly submission: string;
+  readonly modality: Modality;
+  readonly response_latency_ms: number;
+  readonly hesitation_ratio: number;
+  readonly edit_backtrack_count: number;
+}
+
+export interface CompleteSessionRequest {
+  readonly force_early_exit?: boolean;
+}
+
+export interface MigratedUnitDTO {
+  readonly unit_id: string;
+  readonly unit_type: LearningUnitType;
+  readonly canonical_text: string;
+  readonly stability_days: number;
+  readonly lapses: number;
+}
+
+export type ImprovementDimension = "grammar" | "collocation" | "fluency_hesitation";
+
+export interface ImprovementPointDTO {
+  readonly dimension: ImprovementDimension;
+  readonly title: string;
+  readonly detail: string;
+  readonly example_span?: string | null;
+  readonly target_form?: string | null;
+}
+
+export interface TomorrowReviewItemDTO {
+  readonly unit_id: string;
+  readonly unit_type: LearningUnitType;
+  readonly label: string;
+  readonly due_at: string;
+  readonly estimated_seconds: number;
+  readonly retrievability_pct: number;
+}
+
+export interface TomorrowsFsrsPlanDTO {
+  readonly due_tomorrow_count: number;
+  readonly estimated_duration_seconds: number;
+  readonly priority_items: readonly TomorrowReviewItemDTO[];
+}
+
+export interface IngestionReportDTO {
+  readonly session_id: string;
+  readonly abandoned: boolean;
+  readonly error_nodes_created: number;
+  readonly error_nodes_merged: number;
+  readonly error_nodes_discarded: number;
+  readonly active_chunks_created: number;
+  readonly active_chunks_merged: number;
+  readonly active_chunks_discarded: number;
+  readonly online_self_repairs_counted: number;
+  readonly episodic_summary_saved: boolean;
+  readonly friction_event_recorded: boolean;
+  readonly discard_reasons: readonly string[];
+}
+
+export interface DailyDiagnosticSummaryResponse {
+  readonly session_id: string;
+  readonly status: "completed" | "abandoned";
+  readonly duration_minutes: DurationMinutes;
+  readonly session_mode: SessionMode;
+  readonly session_track: SessionTrack;
+  readonly modality: Modality;
+  readonly active_production_seconds: number;
+  readonly word_count: number;
+  readonly xp_earned_session: number;
+  readonly migrated_to_procedural: readonly MigratedUnitDTO[];
+  readonly top_improvement_points: readonly ImprovementPointDTO[];
+  readonly tomorrows_fsrs_plan: TomorrowsFsrsPlanDTO;
+  readonly gamification: GamificationSnapshot;
+  readonly ingestion_report: IngestionReportDTO;
+  readonly completed_at: string;
+}
+
+/**
+ * Slice 4 — Cognitive Telemetry Overview (PRD RF-05).
+ */
+export interface MigrationBreakdownDTO {
+  readonly total_units: number;
+  readonly procedural_units_count: number;
+  readonly declarative_units_count: number;
+  readonly migration_rate_pct: number;
+  readonly avg_stability_days: number;
+  readonly target_reached_count: number;
+}
+
+export interface RecurringGapItemDTO {
+  readonly error_category: string;
+  readonly occurrence_count: number;
+  readonly active_count: number;
+  readonly procedural_count: number;
+  readonly avg_difficulty: number;
+}
+
+export interface DailyActiveVolumeDTO {
+  readonly local_date: string;
+  readonly active_minutes: number;
+  readonly speaking_minutes: number;
+  readonly writing_minutes: number;
+  readonly sessions_count: number;
+  readonly xp_earned: number;
+}
+
+export interface TelemetryOverviewResponse {
+  readonly window_days: number;
+  readonly user_id: string;
+  readonly cefr_band: CefrBand;
+  readonly migration: MigrationBreakdownDTO;
+  readonly recurring_gaps_30d: readonly RecurringGapItemDTO[];
+  readonly daily_active_minutes: readonly DailyActiveVolumeDTO[];
+  readonly total_active_minutes_window: number;
+  readonly total_sessions_window: number;
+  readonly gamification: GamificationSnapshot;
+}

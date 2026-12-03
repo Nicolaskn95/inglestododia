@@ -1,0 +1,70 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-display: "Nunito", "Plus Jakarta Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", ui-monospace, SFMono-Regular, monospace;
+
+  --ecs-bg-canvas: #F7F9FC;
+  --ecs-bg-card: #FFFFFF;
+  --ecs-border: #E2E8F0;
+  --ecs-ink-primary: #1E293B;
+  --ecs-ink-secondary: #475569;
+  --ecs-emerald: #58CC02;
+  --ecs-cobalt: #1CB0F6;
+  --ecs-amber: #FF9600;
+  --ecs-coral: #FF4B4B;
+}
+
+@layer base {
+  html {
+    background-color: var(--ecs-bg-canvas);
+    color: var(--ecs-ink-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    min-height: 100vh;
+    background-color: var(--ecs-bg-canvas);
+    color: var(--ecs-ink-primary);
+    font-family: var(--font-sans);
+  }
+}
+
+@layer utilities {
+  .tabular-nums-strict {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .noticing-underline-dotted {
+    text-decoration-line: underline;
+    text-decoration-style: dotted;
+    text-decoration-color: #FF9600;
+    text-decoration-thickness: 2px;
+    text-underline-offset: 4px;
+    font-weight: 700;
+  }
+
+  .noticing-pill-structural {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 9999px;
+    border: 1.5px solid #1CB0F6;
+    background-color: #EBF8FF;
+    padding: 0.0625rem 0.5rem;
+    font-weight: 600;
+    color: #0369A1;
+  }
+
+  .noticing-amber-gap {
+    border-radius: 0.375rem;
+    background-color: #FFF7E6;
+    border-bottom: 2px solid #FF9600;
+    padding: 0.0625rem 0.25rem;
+    font-weight: 600;
+    color: #9A5200;
+  }
+}

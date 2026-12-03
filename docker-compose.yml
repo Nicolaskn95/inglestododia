@@ -1,0 +1,76 @@
+services:
+  mongodb:
+    image: mongodb/mongodb-atlas-local:latest
+    container_name: inglestododia-mongodb
+    hostname: mongodb
+    ports:
+      - "27018:27017"
+    environment:
+      - MONGODB_INITDB_DATABASE=english_cognitive
+    volumes:
+      - mongodb_data:/data/db
+      - mongodb_config:/data/configdb
+      - mongodb_mongot:/data/mongot
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/runner", "healthcheck"]
+      interval: 15s
+      timeout: 60s
+      retries: 5
+      start_period: 45s
+    restart: unless-stopped
+
+  cognitive-engine:
+    build:
+      context: ./services/cognitive-engine
+      dockerfile: Dockerfile
+    container_name: inglestododia-cognitive-engine
+    ports:
+      - "8000:8000"
+    environment:
+      - MONGODB_URI=mongodb://mongodb:27017/?directConnection=true
+      - MONGODB_DB_NAME=english_cognitive
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=gemini-4-hydrogen
+      - GEMINI_EMBEDDING_MODEL=gemini-embedding-001
+      - GEMINI_TTS_MODEL=gemini-3.8-flash-lite-tts
+      - DEFAULT_USER_ID=00000000-0000-4000-8000-000000000001
+      - DEFAULT_CEFR_BAND=B2
+      - DEFAULT_TIMEZONE=America/Sao_Paulo
+      - CORS_ORIGINS=["http://localhost:3000"]
+    depends_on:
+      mongodb:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/v1/health')",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+      args:
+        - NEXT_PUBLIC_API_URL=http://localhost:8000
+    container_name: inglestododia-web
+    ports:
+      - "3000:3000"
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost:8000
+    depends_on:
+      cognitive-engine:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  mongodb_data:
+  mongodb_config:
+  mongodb_mongot:

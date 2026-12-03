@@ -1,0 +1,30 @@
+name: Deploy Cognitive Engine to Fly.io
+
+# Manual trigger by default so pushes do not fail before `fly launch` and `FLY_API_TOKEN` are configured.
+# Once your Fly app is created (`services/cognitive-engine/fly.toml` has `app = "..."`)
+# and `FLY_API_TOKEN` is added to GitHub Repository Secrets, you can uncomment the `push:` block below.
+on:
+  workflow_dispatch:
+  # push:
+  #   branches:
+  #     - main
+  #   paths:
+  #     - "services/cognitive-engine/**"
+
+jobs:
+  deploy:
+    name: Deploy backend
+    runs-on: ubuntu-latest
+    concurrency: deploy-backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@master
+
+      - name: Deploy cognitive-engine
+        working-directory: services/cognitive-engine
+        run: flyctl deploy --config fly.toml --remote-only
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
