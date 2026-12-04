@@ -1,0 +1,512 @@
+{
+  "artigos": [
+    {
+      "arquivo": "Sweller-CognitiveLoad.pdf",
+      "metadados": {
+        "titulo": "Cognitive Load Theory and Teaching English as a Second Language to Adult Learners",
+        "autores": [
+          "John Sweller"
+        ],
+        "ano": 2017,
+        "periodico": "TESL Ontario CONTACT Magazine",
+        "paginas": "5-10",
+        "tipo_estudo": "Artigo teórico e de síntese instrucional fundamentada em ensaios clínicos randomizados da Teoria da Carga Cognitiva"
+      },
+      "artigo_aplicavel": true,
+      "justificativa": "Trata diretamente da arquitetura cognitiva aplicada ao ensino de inglês como segunda língua (ESL) para adultos, estabelecendo limites da memória de trabalho, necessidade de instrução explícita para conhecimento biologicamente secundário e efeitos de atenção dividida, redundância e reversão pela proficiência.",
+      "regras_extraidas": [
+        {
+          "id": "SWL-01",
+          "fenomeno_cognitivo": "Distinção entre conhecimento biologicamente primário (L1) e secundário (L2 em adultos) e insuficiência da imersão pura",
+          "citacao_literal_evidencia": "Learning to listen to and speak a second language as an adult requires conscious effort on the part of the learner and explicit instruction on the part of instructors. Little will be learned solely by immersion.",
+          "pagina": "p. 6 (PDF p. 2)",
+          "regra_pedagogica_acionavel": "Exigir instrução explícita e modelagem estruturada para aprendizes adultos de inglês em vez de exposição passiva por imersão não guiada.",
+          "o_que_evitar": "Desenhar sessões para adultos novatos baseadas apenas em imersão naturalística sem apresentação explícita da forma-alvo."
+        },
+        {
+          "id": "SWL-02",
+          "fenomeno_cognitivo": "Princípio do armazenamento de informação (Information-store principle) como determinante da competência em L2",
+          "citacao_literal_evidencia": "The difference between people who are more as opposed to less competent in any area including competence in a second language is heavily determined by the amount of knowledge held in long-term memory (Ericsson & Charness, 1994; Nandagopal & Ericsson, 2012).",
+          "pagina": "p. 6 (PDF p. 2)",
+          "regra_pedagogica_acionavel": "Priorizar a consolidação progressiva de chunks e estruturas reutilizáveis na memória de longo prazo (via FSRS e produção espaçada) como objetivo central do sistema.",
+          "o_que_evitar": "Tratar sessões isoladas de conversa efêmera sem registro nem consolidação de longo prazo como ganho de competência."
+        },
+        {
+          "id": "SWL-03",
+          "fenomeno_cognitivo": "Princípio de empréstimo e reorganização (Borrowing and reorganising principle)",
+          "citacao_literal_evidencia": "Such knowledge is mainly obtained from other people by reading what they write and listening to what they say. For example, anyone who deliberately studies information produced by others, either written (e.g. in a textbook) or spoken, is using this principle. Once knowledge is obtained, it is usually reorganised by combining it with previously stored information.",
+          "pagina": "p. 6 (PDF p. 2)",
+          "regra_pedagogica_acionavel": "Fornecer modelos escritos e falados claros e combináveis com repertório já consolidado (i+1) antes de cobrar síntese autônoma complexa.",
+          "o_que_evitar": "Exigir produção sobre estruturas inéditas sem apresentar previamente modelos ou exemplos contextualizados."
+        },
+        {
+          "id": "SWL-04",
+          "fenomeno_cognitivo": "Princípio da aleatoriedade como gênese (Randomness-as-genesis) e custo da tentativa-e-erro cega",
+          "citacao_literal_evidencia": "Learners should not be asked to induce relevant information by using the randomness-as-genesis principle. In second language learning, this means teachers should explicitly present the grammar and vocabulary of the second language rather than expecting learners to induce the information themselves (see Kirschner et al., 2006, for alternative formulations that emphasise implicit learning) as occurs when dealing with a biologically primary task such as learning a native language as a child.",
+          "pagina": "p. 8 (PDF p. 4)",
+          "regra_pedagogica_acionavel": "Quando faltar base declarativa ao aprendiz, explicitar a estrutura gramatical ou lexical após falha inicial (Etapa 2/Recast ou suporte guiado) em vez de deixá-lo adivinhar às cegas.",
+          "o_que_evitar": "Forçar o usuário com déficit de memória ou nível inicial a deduzir regras desconhecidas por tentativa e erro repetida sem pista explícita."
+        },
+        {
+          "id": "SWL-05",
+          "fenomeno_cognitivo": "Princípio dos limites estreitos de mudança (Narrow limits of change) na memória de trabalho",
+          "citacao_literal_evidencia": "Working memory only can hold about seven items (Miller, 1956) and process about three to four items (Cowan, 2001) of information simultaneously. Furthermore, it can only hold information without rehearsal for about 15–20 seconds. Students learning a second language are constantly dealing with novel information.",
+          "pagina": "p. 7 (PDF p. 3)",
+          "regra_pedagogica_acionavel": "Limitar estritamente a 3–4 o número de elementos linguísticos novos processados simultaneamente por bloco e estruturar turnos curtos dentro da janela temporal da memória de trabalho.",
+          "o_que_evitar": "Injetar listas longas de vocabulário novo ou múltiplos erros corrigidos simultaneamente em um único turno de prática."
+        },
+        {
+          "id": "SWL-06",
+          "fenomeno_cognitivo": "Princípio de organização e ligação ambiental (Environmental organising and linking principle)",
+          "citacao_literal_evidencia": "While working-memory is severely limited when processing novel information, it has no known limits when processing familiar information transferred from long-term memory. Triggered by environmental signals, appropriate information can be transferred from long-term to working memory in order to allow us to generate action relevant to our environment.",
+          "pagina": "p. 7 (PDF p. 3)",
+          "regra_pedagogica_acionavel": "Compor 85%–90% (ou mais em downshift/TAB) do contexto de produção com unidades já consolidadas na memória de longo prazo para liberar capacidade de memória de trabalho aos alvos novos.",
+          "o_que_evitar": "Apresentar textos ou diálogos em que a maioria do léxico e da sintaxe ainda é desconhecida, esgotando a memória de trabalho."
+        },
+        {
+          "id": "SWL-07",
+          "fenomeno_cognitivo": "Sobrecarga por aquisição simultânea de L2 e conteúdo curricular inédito",
+          "citacao_literal_evidencia": "Another general rule is that the amount of biologically secondary information that is provided at a given time should not exceed working memory limits. For example, expecting adult learners to simultaneously learn a second language, particularly at the beginning levels, while also acquiring information concerning other curriculum areas such as science or history is likely to be counter-productive (for a counter view, see European Union, n.d.).",
+          "pagina": "p. 8 (PDF p. 4)",
+          "regra_pedagogica_acionavel": "Manter o domínio temático familiar e acessível durante o treino de formas gramaticais novas, evitando somar conteúdo técnico desconhecido à novidade linguística em sessões de baixa energia ou níveis iniciais.",
+          "o_que_evitar": "Combinar tópico temático inédito de alta complexidade conceitual com alvos morfossintáticos ainda não estabilizados no mesmo exercício."
+        },
+        {
+          "id": "SWL-08",
+          "fenomeno_cognitivo": "Efeito da atenção dividida (Split-attention effect)",
+          "citacao_literal_evidencia": "First, avoid split-attention which occurs when multiple sources of information must be mentally integrated. For example, when learners need to have vocabulary translations provided, as they frequently do, provide translations close to the original, connecting them with arrows or, if using electronic instruction, allowing the translation to appear by clicking on the relevant word. Requiring learners to go to a separate dictionary imposes an additional cognitive load. Learners should not be required to search for needed information.",
+          "pagina": "p. 8 (PDF p. 4)",
+          "regra_pedagogica_acionavel": "Exibir pistas metalinguísticas, tags estruturais e apoios lexicais inline ancorados diretamente ao trecho destacado na interface, eliminando busca em abas ou dicionários externos durante a sessão.",
+          "o_que_evitar": "Obrigar o aprendiz a alternar janelas ou procurar explicações em telas separadas para integrar a correção à frase original."
+        },
+        {
+          "id": "SWL-09",
+          "fenomeno_cognitivo": "Efeito de redundância (Redundancy effect)",
+          "citacao_literal_evidencia": "If, however, the translation is not required because it is already known, rather than physically integrating it with the original material, it should be eliminated. Providing a translation is likely to increase unnecessary cognitive load, if only slightly, due to redundancy.",
+          "pagina": "p. 9 (PDF p. 5)",
+          "regra_pedagogica_acionavel": "Suprimir auxílios, glosas e explicações explícitas para unidades já consolidadas no FSRS, exibindo anotações apenas para lacunas ou itens de baixa saliência.",
+          "o_que_evitar": "Poluir o texto de apoio com traduções ou explicações de itens que o usuário já domina."
+        },
+        {
+          "id": "SWL-10",
+          "fenomeno_cognitivo": "Efeito de reversão pela proficiência (Expertise-reversal effect)",
+          "citacao_literal_evidencia": "As indicated above, information such as translations that are essential for novice learners should be physically integrated but as expertise increases, rather than integrating the translation, it should be eliminated entirely once it becomes redundant. In other words, an instructional design that is suitable for novices, gradually loses its effectiveness with increasing expertise and may become dysfunctional for more expert learners.",
+          "pagina": "p. 9 (PDF p. 5)",
+          "regra_pedagogica_acionavel": "Tornar as adaptações de suporte intensivo opcionais e progressivamente removíveis conforme a proficiência CEFR e a estabilidade FSRS aumentam, reservando a imersão com menos andaimes para usuários avançados.",
+          "o_que_evitar": "Impor permanentemente suportes de iniciante (ou simplificação excessiva) a aprendizes experientes que já atingiram memória procedimental."
+        }
+      ]
+    },
+    {
+      "arquivo": "art_ROTENBERG_Metacognitive_Training_for_Subjects_with_Bipolar_Disorder_A_2025.PDF",
+      "metadados": {
+        "titulo": "Metacognitive Training for Subjects with Bipolar Disorder: A Randomized Controlled Trial",
+        "autores": [
+          "Luisa de Siqueira Rotenberg",
+          "Renata Curvello",
+          "Clara Nardini",
+          "Milene da Silva Franco",
+          "Maria Eduarda Carozzino",
+          "Taís Boeira Biazus",
+          "Thuani Campanha",
+          "Alia Garrudo Guirado",
+          "Grace O'Malley",
+          "Thomas J. Stamm",
+          "Beny Lafer"
+        ],
+        "ano": 2025,
+        "periodico": "Psychotherapy and Psychosomatics",
+        "volume_edicao": "94:71-88",
+        "doi": "10.1159/000542091",
+        "amostra": "N = 56 pacientes com TAB em remissão (29 MCT-BD vs. 27 TAU; 53 analisados no follow-up)"
+      },
+      "artigo_aplicavel": true,
+      "justificativa": "Ensaio clínico randomizado em indivíduos com TAB em remissão (FAST basal 35,2) demonstrando dissociação entre velocidade e acurácia, declínio de atenção sustentada (RVPA), vieses cognitivos de supergeneralização e excesso de confiança, oscilações subclínicas no YMRS durante a remissão e alta adesão (96,6%) com estrutura padronizada.",
+      "regras_extraidas": [
+        {
+          "id": "ROT-01",
+          "fenomeno_cognitivo": "Déficits persistentes de cognição social (ToM/ER em ~1/3) e vieses cognitivos de supergeneralização na remissão",
+          "citacao_literal_evidencia": "While research suggests that most individuals with BD retain intact social-cognitive abilities, around one third of individuals exhibit deficits in specific domains, such as ToM and emotion recognition (ER) [14, 15]. Additionally, individuals with BD frequently exhibit cognitive biases, such as distorted thinking and overgeneralization, which can exacerbate their symptoms [16, 17].",
+          "pagina": "p. 72 (PDF p. 2)",
+          "regra_pedagogica_acionavel": "Restringir o feedback corretivo de L2 a desvios específicos e contextualizados sem linguagem absolutista ou supergeneralizante (ex.: evitar frases como 'você sempre erra tempos verbais').",
+          "o_que_evitar": "Emitir diagnósticos globais ou feedback avaliativo supergeneralizante que amplifique distorções cognitivas negativas."
+        },
+        {
+          "id": "ROT-02",
+          "fenomeno_cognitivo": "Redução de excesso de confiança em julgamentos automáticos e papel de mindfulness/reflexão metacognitiva",
+          "citacao_literal_evidencia": "Modeled after MCT for psychosis, MCT-BD addresses cognitive biases by targeting the reduction of overconfidence in one’s automatic judgments. It does this through structured sessions that include multiple cognitive tasks designed to help individuals recognize and question their cognitive distortions, such as overgeneralization and distorted thinking.",
+          "pagina": "p. 72 (PDF p. 2)",
+          "regra_pedagogica_acionavel": "Incluir micro-pausas reflexivas e prompts estruturados que incentivem revisar uma produção com calma em vez de depender apenas de respostas impulsivas.",
+          "o_que_evitar": "Incentivar respostas apressadas sem espaço de autorreflexão ou reforçar julgamentos automáticos precipitados."
+        },
+        {
+          "id": "ROT-03",
+          "fenomeno_cognitivo": "Alta adesão (96,6%) sustentada por estrutura visual padronizada e revisão prévia entre sessões",
+          "citacao_literal_evidencia": "The overall attendance rate across all MCT-BD intervention sessions was 96.6%. A total of 20.7% of participants attended seven of nine sessions (77.8% of the intervention); a further 20.7% of participants attended eight of the nine sessions (88.9% of the intervention), and 58.6% of participants attended the complete intervention, i.e., the full nine sessions (100%).",
+          "pagina": "p. 76 (PDF p. 6)",
+          "regra_pedagogica_acionavel": "Manter formato visual altamente padronizado, previsível e com revisão breve dos itens anteriores antes de introduzir prática nova (aquecimento estruturado), mesmo em usuários com comprometimento funcional basal moderado (FAST total basal 35,2 na Tabela 3, p. 83).",
+          "o_que_evitar": "Alterar abruptamente fluxos de interface entre sessões ou iniciar produção nova sem retomada previsível do conteúdo anterior."
+        },
+        {
+          "id": "ROT-04",
+          "fenomeno_cognitivo": "Dissociação entre melhora de velocidade/latência (ERTRT p=0,010; RMET duração p<0,001) e ausência de ganho em acurácia",
+          "citacao_literal_evidencia": "However, we did not observe any significant improvement in accuracy for total and specific type of emotional facial expressions. Thus, while MCT-BD may have helped reduce latency in ER, it did not enhance accuracy.",
+          "pagina": "p. 81 (PDF p. 11)",
+          "regra_pedagogica_acionavel": "Não usar velocidade ou tempo de resposta como proxy de domínio linguístico nem penalizar tempo de latência no FSRS; priorizar acurácia estrutural e compreensão semântica.",
+          "o_que_evitar": "Recompensar respostas rápidas com bônus de proficiência ou rebaixar itens corretos apenas por latência elevada."
+        },
+        {
+          "id": "ROT-05",
+          "fenomeno_cognitivo": "Declínio de atenção sustentada e velocidade de processamento (RVPA p=0,015 ao longo do estudo)",
+          "citacao_literal_evidencia": "However, we observed significant changes in the Rapid Visual Information Processing (RVP) subdomain RVPA over time, with both groups showing reductions from their initial scores, indicating a decline in sustained attention and processing speed across the study period.",
+          "pagina": "p. 81 (PDF p. 11)",
+          "regra_pedagogica_acionavel": "Oferecer micro-sessões curtas (5 minutos) e reduzir a densidade atencional por bloco para prevenir fadiga de atenção sustentada.",
+          "o_que_evitar": "Exigir sessões contínuas longas (ex.: 30 minutos ininterruptos) de vigilância sintática em usuários do perfil TAB."
+        },
+        {
+          "id": "ROT-06",
+          "fenomeno_cognitivo": "Oscilação subclínica de sintomas maníacos mesmo na remissão (YMRS p=0,010 por grupo; tempo p<0,001)",
+          "citacao_literal_evidencia": "However, significant changes over time were observed for manic symptoms measured by the YMRS, with both the MCT-BD (p = 0.010) and TAU (p = 0.010) groups showing significantly higher scores (see Table 3).",
+          "pagina": "p. 78 (PDF p. 8)",
+          "regra_pedagogica_acionavel": "Executar check-in frequente de estado (energia/humor) antes das sessões em vez de assumir estabilidade fixa após o onboarding, ativando proteção quando houver sinais de aceleração.",
+          "o_que_evitar": "Assumir que a classificação inicial do usuário permanece imutável ao longo das semanas sem monitoramento contínuo de estado."
+        },
+        {
+          "id": "ROT-07",
+          "fenomeno_cognitivo": "Necessidade de personalização diante da heterogeneidade clínica e suporte individual entre sessões",
+          "citacao_literal_evidencia": "Moreover, we contributed to the field of personalized interventions by focusing on rehabilitating individuals who exhibit deficits in psychosocial functioning [68]. This approach is particularly meaningful as it acknowledges the heterogeneity and individual needs within our sample [69].",
+          "pagina": "p. 82 (PDF p. 12)",
+          "regra_pedagogica_acionavel": "Disponibilizar o perfil adaptativo TAB como opção personalizável ajustável pelo próprio usuário conforme suas demandas individuais.",
+          "o_que_evitar": "Aplicar parâmetro clínico rígido idêntico a todos os usuários sem distinção de perfil nem flexibilidade de estado."
+        }
+      ]
+    },
+    {
+      "arquivo": "brainsci-16-00228.pdf",
+      "metadados": {
+        "titulo": "Effects of Bipolar Disorder on the Verbal Fluency Skills of Native Speakers",
+        "autores": [
+          "Bertuğ Sakın",
+          "Dilek Eroğlu Uzun",
+          "Mehmet Emrah Cangi",
+          "Ali Görkem Gençer",
+          "Mehtap Arslan",
+          "Selman Aktaş"
+        ],
+        "ano": 2026,
+        "periodico": "Brain Sciences",
+        "volume_edicao": "16, 228",
+        "doi": "10.3390/brainsci16020228",
+        "amostra": "N = 78 participantes eutímicos e controles (27 BD I, 12 BD II, 39 controles saudáveis)"
+      },
+      "artigo_aplicavel": true,
+      "justificativa": "Investiga diretamente habilidades de fluência verbal em pacientes eutímicos com TAB I e II comparados a controles, demonstrando preservação da fala automática, déficit acentuado em alternância semântica e fluência fonêmica pré-frontal, vulnerabilidade específica em verbos (Action Words) no TAB I vs. TAB II, déficit em palavras emocionais e necessidade de avaliar conteúdo além da contagem bruta.",
+      "regras_extraidas": [
+        {
+          "id": "SAK-01",
+          "fenomeno_cognitivo": "Preservação da fala automática (Months/Days, p>0,05) versus comprometimento da recuperação executiva pré-frontal",
+          "citacao_literal_evidencia": "Therefore, while automatic speech tasks can be maintained relatively independently of prefrontal executive systems, semantic and phonemic fluency rely on prefrontal executive mechanisms that are affected in bipolar disorder, resulting in observed impairments.",
+          "pagina": "p. 11",
+          "regra_pedagogica_acionavel": "Ancorar o aquecimento e 90% dos turnos iniciais em chunks formulaicos/automáticos já consolidados antes de demandar busca lexical livre dependente do córtex pré-frontal.",
+          "o_que_evitar": "Iniciar a sessão exigindo geração lexical aberta sob pressão temporal sem suporte de molduras sintáticas consolidadas."
+        },
+        {
+          "id": "SAK-02",
+          "fenomeno_cognitivo": "Alto custo executivo na alternância semântica e inibição (Animals and Fruits ε²=0,79, p<0,001)",
+          "citacao_literal_evidencia": "Effect sizes for these variables ranged from moderate to very large, with the highest effect size observed in the Animals and Fruits task (ε² = 0.79).",
+          "pagina": "p. 8",
+          "regra_pedagogica_acionavel": "Aplicar single-category blocking: manter cada micro-sessão focada em uma única categoria gramatical/semântica por vez, evitando alternância rápida entre categorias concorrentes.",
+          "o_que_evitar": "Alternar múltiplas categorias gramaticais ou domínios lexicais distintos dentro do mesmo bloco curto de aquecimento ou prática."
+        },
+        {
+          "id": "SAK-03",
+          "fenomeno_cognitivo": "Déficit em fluência fonêmica (/k/, /s/, /a/; η²=0,42–0,58) ligado à memória de trabalho pré-frontal dorsolateral",
+          "citacao_literal_evidencia": "Phonemic fluency skills require multiple cognitive abilities, including working memory and self-regulation. As noted by Frangou et al. [42], phonemic verbal fluency tasks depend on frontal lobe function, particularly the dorsolateral prefrontal cortex; therefore, the phonemic fluency difficulties observed in patients with BD may be associated with frontal dysfunctions present in this disorder.",
+          "pagina": "p. 11",
+          "regra_pedagogica_acionavel": "Evitar tarefas baseadas em restrição fonêmica/ortográfica arbitrária e fornecer pistas semânticas contextuais para reduzir a sobrecarga da memória de trabalho.",
+          "o_que_evitar": "Usar desafios de evocação livre restrita por letra inicial ou anagramas cronometrados sem contexto semântico."
+        },
+        {
+          "id": "SAK-04",
+          "fenomeno_cognitivo": "Déficit em iniciação e inibição verbal com impacto na comunicação cotidiana",
+          "citacao_literal_evidencia": "De Almeida Rocca et al. [26] demonstrated that individuals with BD experience difficulties in executive function skills such as initiation and inhibition.",
+          "pagina": "p. 11",
+          "regra_pedagogica_acionavel": "Fornecer moldura inicial de frase (sentence starter) quando houver travamento na iniciação verbal em vez de cobrar resposta espontânea a partir do zero.",
+          "o_que_evitar": "Penalizar pausas iniciais de planejamento ou deixar o usuário diante de prompts abertos excessivamente vagos em momentos de baixa energia."
+        },
+        {
+          "id": "SAK-05",
+          "fenomeno_cognitivo": "Prejuízo diferencial em Action Words (verbos): BD I M=10,52 vs. BD II M=16 vs. Controle M=24,97 (p=0,048 entre subtipos)",
+          "citacao_literal_evidencia": "A limited but statistically significant difference between the BD I and BD II groups was observed only in the Action Words category (adjusted p = 0.048).",
+          "pagina": "p. 9",
+          "regra_pedagogica_acionavel": "Dar atenção especial ao suporte de verbos de ação e colocações verbo+objeto em blocos dedicados, oferecendo exemplos contextualizados antes de cobrar flexão ou produção livre (especialmente quando houver maior dificuldade organizacional).",
+          "o_que_evitar": "Exigir produção simultânea de múltiplos verbos de ação inéditos em cenários complexos sem andaime lexical prévio."
+        },
+        {
+          "id": "SAK-06",
+          "fenomeno_cognitivo": "Redução acentuada em Emotion Words (Md=7 em BD I e BD II vs. Md=14 em controles; ε²=0,44)",
+          "citacao_literal_evidencia": "Statistically significant differences were found across the groups in semantic fluency tasks such as Household Items, Emotion Words, and Animals and Fruits (all p < 0.001).",
+          "pagina": "p. 8",
+          "regra_pedagogica_acionavel": "Não exigir vocabulário emocional refinado sem apoio prévio em narrativas comportamentais ou entrevistas (ex.: método STAR), oferecendo léxico de suporte contextual quando o tópico envolver sentimentos ou conflitos.",
+          "o_que_evitar": "Avaliar negativamente a fluência do usuário quando ele recorrer a termos emocionais simples em relatos de conflito."
+        },
+        {
+          "id": "SAK-07",
+          "fenomeno_cognitivo": "Necessidade de análise qualitativa/semântica além da contagem bruta de palavras",
+          "citacao_literal_evidencia": "In other words, impaired productivity may indicate some deterioration in semantic knowledge, whereas unimpaired productivity does not necessarily indicate an intact semantic system, as certain semantic deficits may not reduce task performance [43]. In this regard, it is important to analyze verbal fluency data not only quantitatively but also through content analysis.",
+          "pagina": "p. 11",
+          "regra_pedagogica_acionavel": "Avaliar respostas na Gemini API pela coerência semântica e adequação estrutural do conteúdo produzido, e não apenas pelo volume bruto de palavras ou velocidade de emissão.",
+          "o_que_evitar": "Classificar desempenho como falho apenas pela contagem baixa de palavras em micro-sessões ou ignorar incoerência semântica quando o texto for longo."
+        }
+      ]
+    },
+    {
+      "arquivo": "cognitive-remediation-for-bipolar-patients-with-objective-2hj1g25gwr.pdf",
+      "metadados": {
+        "titulo": "Cognitive remediation for bipolar patients with objective cognitive impairment: a naturalistic study",
+        "autores": [
+          "J. Veeh",
+          "J. Kopf",
+          "S. Kittel-Schneider",
+          "J. Deckert",
+          "A. Reif"
+        ],
+        "ano": 2017,
+        "periodico": "International Journal of Bipolar Disorders",
+        "volume_edicao": "5:8",
+        "doi": "10.1186/s40345-017-0079-3",
+        "amostra": "N = 102 triados em eutimia; 39 com déficit objetivo (>=2 de 7 medidas); 26 iniciaram CR; 16 analisados pós-CR vs. 10 TAU"
+      },
+      "artigo_aplicavel": true,
+      "justificativa": "Estudo naturalístico de remediação cognitiva em pacientes com TAB eutímicos estratificados por déficit objetivo, fornecendo parâmetros diretos sobre estratificação/opt-in (evitando efeito teto), estabilidade mínima prévia (>=3 meses), ganhos em memória de trabalho, planejamento passo a passo e evocação verbal tardia, não-responsividade de velocidade psicomotora/Stroop, redução de sintomas subdepressivos por reforço positivo e normalização da dificuldade de encontrar palavras.",
+      "regras_extraidas": [
+        {
+          "id": "VEE-01",
+          "fenomeno_cognitivo": "Subgrupo de 40–50% com déficit persistente versus efeito teto em indivíduos normativos (base para opt-in)",
+          "citacao_literal_evidencia": "The severity and profile of dysfunctions varies; however, in 40–50% bipolar patients (BP), cognitive impairments are persistent and not simply related to an acute episode or affective symptoms (Aminoff et al. 2013; Iverson et al. 2011).",
+          "pagina": "p. 1 of 13",
+          "regra_pedagogica_acionavel": "Disponibilizar a camada adaptativa TAB como escolha opt-in (pós-CEFR e reversível) sem impô-la obrigatoriamente a todos os usuários, evitando efeito teto em quem apresenta desempenho normativo (cf. p. 9).",
+          "o_que_evitar": "Ativar restrições de carga cognitiva compulsoriamente para usuários sem necessidade ou impedir o retorno ao modo padrão."
+        },
+        {
+          "id": "VEE-02",
+          "fenomeno_cognitivo": "Pré-requisito de estabilidade clínica (>=3 meses) antes de treinamento cognitivo intenso",
+          "citacao_literal_evidencia": "All participants were euthymic, and it was ensured that patients were fully remitted for at least 3 months before testing (by evaluation of the patients itself and their treating psychiatrists in our outpatient clinic).",
+          "pagina": "p. 3 of 13",
+          "regra_pedagogica_acionavel": "Reduzir carga de novidade e exigência cognitiva durante instabilidade aguda ou estados não estáveis reportados no check-in (low_energy ou accelerated), reservando progressão intensiva para fases estáveis.",
+          "o_que_evitar": "Forçar treinamento cognitivo intensivo e inédito quando o usuário reporta desregulação de energia/humor no check-in."
+        },
+        {
+          "id": "VEE-03",
+          "fenomeno_cognitivo": "Responsividade da memória de trabalho (omissões d=0,76; Wilcoxon p=0,043; ANOVA grupo p=0,005) e tendência em atenção dividida (p=0,065)",
+          "citacao_literal_evidencia": "The performance in the subtest working memory improved in the CR group (U = −2.03, p = .043), but not in controls (U = −.30, p = .762).",
+          "pagina": "p. 7 of 13",
+          "regra_pedagogica_acionavel": "Treinar recuperação ativa de curta janela com dificuldade adaptada progressivamente e foco único (evitando exigir atenção dividida áudio+texto simultânea em excesso).",
+          "o_que_evitar": "Sobrecarregar o aprendiz com múltiplas pistas acústicas e visuais concorrentes durante tarefas de memória de trabalho."
+        },
+        {
+          "id": "VEE-04",
+          "fenomeno_cognitivo": "Planejamento por etapas e verbalização de passos (Tower of London d=0,80, p=0,031)",
+          "citacao_literal_evidencia": "Patients work at several exercises (e.g. complex logical problems) and are asked to verbalize the steps for successful solution (e.g. how to break down a task down into manageable parts)",
+          "pagina": "p. 5 of 13 (Table 1)",
+          "regra_pedagogica_acionavel": "Decompor tarefas de fala/escrita complexas (ex.: respostas STAR ou explicações técnicas) em passos gerenciáveis e sequenciais antes da execução completa.",
+          "o_que_evitar": "Apresentar prompts compostos com múltiplas sub-perguntas simultâneas sem roteiro escalonado."
+        },
+        {
+          "id": "VEE-05",
+          "fenomeno_cognitivo": "Evocação verbal tardia (CVLT delayed recall d=0,84, p=0,005), auxílios externos e estratégias para 'trouble finding words'",
+          "citacao_literal_evidencia": "The training group improved in delayed recall (CVLT) (U = −2.83, p = .005), but not in immediate recall (U = −1.54, p = .123).",
+          "pagina": "p. 7 of 13",
+          "regra_pedagogica_acionavel": "Integrar auxílios compensatórios explícitos (checklists curtos, notas visuais, estratégias para contornar dificuldade de achar palavras — Módulo III e V, p. 5) acoplados à revisão espaçada.",
+          "o_que_evitar": "Remover completamente apoios mnemônicos ou tratar falhas momentâneas de acesso lexical como falta de esforço."
+        },
+        {
+          "id": "VEE-06",
+          "fenomeno_cognitivo": "Não-responsividade da velocidade psicomotora e inibição automática (Stroop p>0,05)",
+          "citacao_literal_evidencia": "In the present naturalistic study, we investigated whether euthymic BP with objective cognitive deficits could benefit from a manualized cognitive remediation program. ... we found an improved neurocognitive performance with medium to large effect sizes in the training group compared to the control group especially in executive functions.",
+          "pagina": "p. 9 of 13 (e Tabela 4, p. 8)",
+          "regra_pedagogica_acionavel": "Implementar ignore_latency_penalties=True no FSRS para o perfil TAB, uma vez que tempos de reação psicomotora e tarefas compatíveis/incompatíveis do Stroop não mostraram mudança significativa na Tabela 4 (p = .110 a .883).",
+          "o_que_evitar": "Rebaixar automaticamente avaliações FSRS de Good para Hard com base em milissegundos de latência ou razão de hesitação."
+        },
+        {
+          "id": "VEE-07",
+          "fenomeno_cognitivo": "Feedback altamente positivo e dificuldade adaptativa reduzem sintomas subdepressivos (MADRS U=-2,56, p=0,011, d=1,24)",
+          "citacao_literal_evidencia": "Post hoc tests showed less depressive symptoms (MADRS) in the training group (U = −2.56, p = .011; d = 1.24) compared to the control group (U = −.29, p = .766).",
+          "pagina": "p. 5 of 13",
+          "regra_pedagogica_acionavel": "Combinar ajuste adaptativo de dificuldade com reforço positivo imediato, explícito e orientado ao progresso após cada exercício.",
+          "o_que_evitar": "Exibir apenas mensagens secas de erro ou escores punitivos que alimentem espiral de incompetência."
+        },
+        {
+          "id": "VEE-08",
+          "fenomeno_cognitivo": "Normalização de queixas subjetivas ('trouble finding words'), viés de pessimismo e dissociação FLEI vs. desempenho objetivo",
+          "citacao_literal_evidencia": "In the sessions, the therapist very often had to normalize subjective complaints of patients, e.g. in that it is normal that one sometimes has trouble to find a word under stress or to remember names of persons after meeting them only once. Interestingly, we found no significant relationship between subjectively reported cognitive complaints (FLEI) and objectively assessed neuropsychological test performance.",
+          "pagina": "p. 10 of 13",
+          "regra_pedagogica_acionavel": "Incluir prefixo normalizador explícito nas pistas de Etapa 1 (em estado stable/accelerated) validando que hesitar ao buscar palavras sob carga é normal, mitigando pessimismo e autodepreciação.",
+          "o_que_evitar": "Confrontar o usuário em estado de vulnerabilidade subjetiva com rótulos de erro rígidos sem normalização acolhedora."
+        },
+        {
+          "id": "VEE-09",
+          "fenomeno_cognitivo": "Dosagem sustentável (pausa de 10 min, 2×30 min/sem) e risco elevado de abandono (38,5% dropout)",
+          "citacao_literal_evidencia": "They had the possibility to log in into their individual account from home and were instructed to practice two times a week for 30 min.",
+          "pagina": "p. 4 of 13",
+          "regra_pedagogica_acionavel": "Respeitar dosagem enxuta (micro-sessões de 5 min ou sessões fracionadas com pausas) e adotar streak compassivo (grace_days=3) para prevenir desistência diante de 38,5% de taxa de dropout (p. 10) ligada a oscilações e motivação.",
+          "o_que_evitar": "Exigir sequência ininterrupta diária rígida com zeragem imediata de streak após poucos dias de ausência."
+        }
+      ]
+    },
+    {
+      "arquivo": "verbal-and-visual-memory-impairments-in-bipolar-i-and-ii-1gnhom97di.pdf",
+      "metadados": {
+        "titulo": "Verbal and Visual Memory Impairments in Bipolar I and II Disorder",
+        "autores": [
+          "Tae Hyon Ha",
+          "Ji Sun Kim",
+          "Jae Seung Chang",
+          "Sung Hee Oh",
+          "Ju Young Her",
+          "Hyun Sang Cho",
+          "Tae Sung Park",
+          "Soon Young Shin",
+          "Kyooseob Ha"
+        ],
+        "ano": 2012,
+        "periodico": "Psychiatry Investigation",
+        "volume_edicao": "9(4):339-346",
+        "doi": "10.4306/pi.2012.9.4.339",
+        "amostra": "N = 125 (37 BD I, 46 BD II, 42 controles saudáveis)"
+      },
+      "artigo_aplicavel": true,
+      "justificativa": "Demonstra déficits de memória verbal e visual no TAB I (d=1,00–1,53) e TAB II (d=0,44–0,86) persistentes na eutimia mesmo após controle de QI, redução da janela inicial de codificação (Trial 1), vulnerabilidade à interferência (Trial B), mediação parcial por déficit de agrupamento semântico (Semantic Clustering), mascaramento por cópia imediata intacta (ROCF Copy vs. Delayed Recall 20 min) e correlação negativa entre mania (CGI Mania) e evocação verbal tardia (r=-0,441).",
+      "regras_extraidas": [
+        {
+          "id": "HA-01",
+          "fenomeno_cognitivo": "Déficit fundamental de evocação verbal e visual em TAB I (d=1,00–1,53) e TAB II (d=0,44–0,86) independente do QI (p<0,001)",
+          "citacao_literal_evidencia": "The differences in K-CVLT Long-Delayed Free Recall remained still significant (F=15.968, p<0.001) after controlling for the IQ effects. The BD I group performed more poorly than the controls (p<0.001) and the BD II group (p=0.007). The BD II group performed more poorly than the controls (p=0.001).",
+          "pagina": "p. 342 (PDF p. 4)",
+          "regra_pedagogica_acionavel": "Tratar a consolidação de memória verbal de longo prazo como gargalo estrutural central no perfil TAB, garantindo revisões espaçadas consistentes no FSRS mesmo para usuários com alto nível de proficiência intelectual/CEFR.",
+          "o_que_evitar": "Assumir que fluência conceitual ou QI elevado dispensam espaçamento e reforço de evocação tardia."
+        },
+        {
+          "id": "HA-02",
+          "fenomeno_cognitivo": "Redução da capacidade inicial de codificação (K-CVLT Trial 1: 5,08 / 6,28 / 7,45) e sensibilidade à interferência (Trial B d=1,00 em BD I)",
+          "citacao_literal_evidencia": "The ANOVA with LSD tests showed significant group differences in all measures of the K-CVLT and in Immediate Recall and Delayed Recall of the ROCF.",
+          "pagina": "p. 342 (PDF p. 4; valores na Tabela 2, p. 343)",
+          "regra_pedagogica_acionavel": "Reduzir o teto diário de novos itens no FSRS para no máximo 4 unidades/dia (abaixo do span médio inicial Trial 1 de 5,08 no BD I na Tabela 2) e evitar listas interferentes concorrentes na mesma sessão.",
+          "o_que_evitar": "Introduzir 6 ou mais itens inéditos por dia ou misturar conjuntos lexicais competitivos análogos ao Trial B na mesma sessão."
+        },
+        {
+          "id": "HA-03",
+          "fenomeno_cognitivo": "Déficit de agrupamento semântico (Semantic Clustering F=4,571, p=0,012) mediando parcialmente a perda de memória verbal",
+          "citacao_literal_evidencia": "The deficit in verbal memory was partly mediated by difficulties in Semantic Clustering in both subtypes, whereas the mediating effect of difficulties in Organization on the visual memory deficit was present only in BD I.",
+          "pagina": "p. 344 (PDF p. 6)",
+          "regra_pedagogica_acionavel": "Entregar novos chunks e alvos já pré-agrupados por categoria semântica/estrutural via RAG em vez de esperar que o aprendiz organize espontaneamente itens dispersos.",
+          "o_que_evitar": "Apresentar palavras ou estruturas novas em ordem aleatória sem agrupamento semântico explícito."
+        },
+        {
+          "id": "HA-04",
+          "fenomeno_cognitivo": "Cópia visual imediata intacta (ROCF Copy p=0,443) mascarando perda grave na evocação imediata (d=1,28) e tardia após 20 min (d=1,34)",
+          "citacao_literal_evidencia": "The patients with BD I showed poorer performances on all measures of the K-CVLT and ROCF except Copy Accuracy of the ROCF than healthy controls.",
+          "pagina": "p. 342 (PDF p. 4; valores na Tabela 2, p. 343)",
+          "regra_pedagogica_acionavel": "Manter a proibição de encerrar ciclos por cópia literal ou leitura passiva; exigir produção original inédita após intervalo ou em contexto novo para comprovar retenção real.",
+          "o_que_evitar": "Considerar uma repetição/cópia imediata bem-sucedida como evidência de armazenamento duradouro na memória de longo prazo."
+        },
+        {
+          "id": "HA-05",
+          "fenomeno_cognitivo": "Persistência dos déficits de memória e Semantic Clustering durante a eutimia",
+          "citacao_literal_evidencia": "None of measures was different between patients in a depressive episode and euthymic patients. Compared to controls, euthymic patients in both patients groups performed poorly in all memory measures and in the K-CVLT Semantic Clustering.",
+          "pagina": "p. 342 (PDF p. 4)",
+          "regra_pedagogica_acionavel": "Manter o suporte de agrupamento semântico e o teto de 4 novos/dia ativos também durante o estado stable (eutimia), e não apenas em dias de baixa energia.",
+          "o_que_evitar": "Desativar o suporte organizacional semântico automaticamente quando o usuário relata humor estável."
+        },
+        {
+          "id": "HA-06",
+          "fenomeno_cognitivo": "Correlação negativa entre escore de mania (CGI Mania) e evocação verbal tardia em BD I (r=-0,441, p=0,006)",
+          "citacao_literal_evidencia": "In patients with BD I, CGI mania score was significantly correlated to Long-Delayed Free Recall of the K-CVLT (r=-0.441, p=0.006), and age at onset was significantly correlated with Delayed Recall of the ROCF (r=-0.453, p= 0.005).",
+          "pagina": "p. 342 (PDF p. 4)",
+          "regra_pedagogica_acionavel": "Ativar trava anti-hipomania: quando mood_energy_state == 'accelerated' (ou >= 2 sessões no mesmo dia), bloquear completamente a inserção de novos itens (max_new_units = 0) em razão do prejuízo direto na consolidação tardia.",
+          "o_que_evitar": "Permitir que usuários acelerados acumulem dezenas de novos itens em múltiplas sessões diárias."
+        }
+      ]
+    },
+    {
+      "arquivo": "resprot-2026-1-e92600.pdf",
+      "metadados": {
+        "titulo": "Cultural Adaptation of a Digital Mobile App for Bipolar Disorder (PolarUs): Protocol for a Qualitative Co-Design Study",
+        "autores": [
+          "Leena W Chau",
+          "Jill K Murphy",
+          "Emma Morton",
+          "Martin D Provencher",
+          "Delphine Raucher-Chene",
+          "Steven J Barnes",
+          "Erin E Michalak"
+        ],
+        "ano": 2026,
+        "periodico": "JMIR Research Protocols",
+        "volume_edicao": "15:e92600",
+        "doi": "10.2196/92600",
+        "tipo_estudo": "Protocolo qualitativo de co-design (ainda sem resultados finais publicados do ensaio de adaptação)"
+      },
+      "artigo_aplicavel": true,
+      "justificativa": "Embora seja um protocolo qualitativo de co-design (sem desfechos finais de RCT publicados neste artigo), fundamenta diretamente requisitos críticos de usabilidade digital, segurança clínica e linguagem para pessoas com TAB a partir do desenho do app PolarUs e de sua literatura empírica prévia (abandono de 0-10s no MoodTools, esforço percebido, check-in diário, plain language, equivalência conceitual, baixa exposição social e autonomia de saída/pausa em sintomas agudos).",
+      "regras_extraidas": [
+        {
+          "id": "CHAU-01",
+          "fenomeno_cognitivo": "Sintomas residuais interepisódicos com alterações persistentes em humor, energia, cognição e capacidade funcional",
+          "citacao_literal_evidencia": "BD is characterized by recurrent mood episodes ranging from manic or hypomanic states to major depressive episodes [4], with individuals frequently experiencing residual symptoms and impairment between mood episodes [5].",
+          "pagina": "p. 2",
+          "regra_pedagogica_acionavel": "Adaptar continuamente a carga e a forma de entrega das sessões às oscilações interepisódicas de humor, energia e capacidade cognitiva (p. 2) via check-in pré-sessão.",
+          "o_que_evitar": "Projetar um loop diário rígido que trate todos os dias entre episódios como idênticos em energia e cognição."
+        },
+        {
+          "id": "CHAU-02",
+          "fenomeno_cognitivo": "Abandono digital ultrarrápido (0–10s em 1/3 das sessões; ~50% sem 2º login no MoodTools) e fatores de engajamento (motivations, salience, perceived effort)",
+          "citacao_literal_evidencia": "Recent evidence of 158,930 individuals who downloaded the MoodTools app showed that nearly 50% did not log in a second time and that a third of the active sessions lasted only between 0 and 10 seconds [63]. Promisingly, a recent qualitative study involving interviews with people with BD (N=25) who were given 3-month access to PolarUs generated illuminating findings on feature-related engagement factors (motivations, salience, perceived effort) and contextual influences (smartphone ecosystem, daily life, mood symptoms, involvement in a research study) [29].",
+          "pagina": "p. 9",
+          "regra_pedagogica_acionavel": "Minimizar atrito inicial e esforço percebido oferecendo micro-sessão de 5 minutos com entrada direta após check-in leve de 1 toque.",
+          "o_que_evitar": "Apresentar telas iniciais densas, formulários longos ou barreiras de configuração extensas antes do primeiro exercício útil."
+        },
+        {
+          "id": "CHAU-03",
+          "fenomeno_cognitivo": "Alinhamento com metas do usuário e automonitoramento diário (QoL, humor e sono) como motor de engajamento",
+          "citacao_literal_evidencia": "After completing the QoL.BD assessment at baseline, users select QoL areas and self-management strategies to focus on. To support engagement, app users receive encouragement to self-monitor their daily QoL, mood, and sleep through reminder notifications and tailored daily affirmations written by people with BD (see Figure 1 for screenshots of the PolarUs interface).",
+          "pagina": "p. 2",
+          "regra_pedagogica_acionavel": "Integrar escolha explícita de foco/preferência pelo usuário (PATCH /api/v1/auth/preferences) e check-in breve diário (estado de energia/humor) com lembretes gentis e não intrusivos.",
+          "o_que_evitar": "Impor metas unilaterais ignorando objetivos escolhidos pelo usuário ou enviar notificações punitivas."
+        },
+        {
+          "id": "CHAU-04",
+          "fenomeno_cognitivo": "Linguagem clara (plain language) e eliminação de redundâncias no preparo de conteúdo e rascunhos por LLM",
+          "citacao_literal_evidencia": "This involves converting all self-management strategy titles and descriptions into plain language to facilitate translation, eliminating redundancies and updating resources, and identifying new opportunities for in-house content creation, working in collaboration with key community organizations such as the International Society of Bipolar Disorders for capturing diverse expertise.",
+          "pagina": "p. 5",
+          "regra_pedagogica_acionavel": "Instruir os prompts da Gemini API a empregar plain language conciso, sem redundâncias verbais nem jargões opacos nas instruções e explicações contrastivas.",
+          "o_que_evitar": "Gerar explicações longas, prolixas ou carregadas de terminologia linguística/clínica redundante."
+        },
+        {
+          "id": "CHAU-05",
+          "fenomeno_cognitivo": "Equivalência conceitual e inclusividade acima de tradução literal palavra por palavra",
+          "citacao_literal_evidencia": "Recognizing there is diversity among people who share a language, the cultural adaptation process will emphasize conceptual equivalence and inclusivity, with translations and adaptations emphasizing meaning rather than literal wording.",
+          "pagina": "p. 4",
+          "regra_pedagogica_acionavel": "Avaliar e explicar construções em L2 priorizando equivalência comunicativa e sentido natural em contexto real, evitando rigidez de tradução literal.",
+          "o_que_evitar": "Exigir correspondência literal palavra-por-palavra quando equivalentes naturais comunicam a mesma intenção com precisão."
+        },
+        {
+          "id": "CHAU-06",
+          "fenomeno_cognitivo": "Salvaguarda contra hipomania/mania ou angústia aguda e autonomia incondicional para pausar ou sair",
+          "citacao_literal_evidencia": "Individuals will also be excluded if their current mental or mental health status (eg, symptoms of hypomania or mania, psychosis, acute distress) interferes with participation in study-related activities, in the opinion of PI and senior author EEM, who is experienced in clinical studies with vulnerable populations.",
+          "pagina": "p. 5",
+          "regra_pedagogica_acionavel": "Garantir autonomia total para pausar ou encerrar a sessão a qualquer momento sem penalização de streak e bloquear atividades intensivas/novas em estado accelerated ou múltiplas sessões compulsivas no mesmo dia.",
+          "o_que_evitar": "Bloquear saída de sessão, aplicar penalidade de desistência ou estimular sessões repetidas em estado acelerado."
+        },
+        {
+          "id": "CHAU-07",
+          "fenomeno_cognitivo": "Anonimato, baixa exposição social e flexibilidade de modalidade",
+          "citacao_literal_evidencia": "DMHIs present as a promising way to help bridge the treatment gap, particularly for cultural minorities, considering their accessibility, affordability, and ability to support anonymity.",
+          "pagina": "p. 8",
+          "regra_pedagogica_acionavel": "Preservar privacidade, ausência de exposição social competitiva (sem rankings públicos) e possibilidade de alternar entre texto e áudio conforme conforto e privacidade do usuário (alinhado à opção de câmera/apelido na p. 7).",
+          "o_que_evitar": "Expor desempenho a terceiros, forçar exposição oral/social quando o usuário precisa de ambiente silencioso ou atrelar o perfil a estigma diagnóstico."
+        }
+      ]
+    }
+  ]
+}

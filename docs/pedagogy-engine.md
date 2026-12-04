@@ -636,3 +636,118 @@ O motor pedagógico só é considerado pronto para merge quando os **6 testes de
   2. Submeter candidatos contendo: 1 typo mecânico (`"teh"` → `"the"`), 1 autocorreção imediata (`online_self_corrected=True`), 1 segmento com `asr_confidence=0.55` e 5 erros morfossintáticos reais → os 3 ruídos são descartados e apenas os **3** erros de maior severidade são persistidos (respeitando teto de 3/sessão).
   3. Reingerir um erro semanticamente equivalente (`cosine_similarity == 0.95`, mesma `error_category`) → contagem de linhas em `learning_units` permanece constante, `occurrence_count` incrementa de `1` para `2` e `feedback_state` volta para `detected`.
   4. Encerrar sessão abandonada (`modality="speaking"`, `audio_duration_sec=35`, `word_count=0`) → `0` `EpisodicSummary` inseridos e `1` registro criado em `affective_friction_events`.
+
+---
+
+## 6. Regra Adicional — Camada Adaptativa TAB (`cognitive_profile == "tab_support"`)
+
+Esta seção estende as Seções 1–5 com um modo adaptativo **opt-in** fundamentado em neuropsicologia do Transtorno Afetivo Bipolar (TAB) e na Teoria da Carga Cognitiva (`docs/research/sweller-cognitive-load.md`, `docs/research/tab-bipolar-pedagogy.md`, `docs/research/tab-extracoes.json`). Quando `cognitive_profile == "standard"` (padrão global), **nenhuma** regra desta seção altera os contratos originais das Seções 1–5.
+
+### 6.1 Ativação Opt-In Pós-CEFR e Contrato `PATCH /api/v1/auth/preferences`
+
+- **Momento no Onboarding:** A escolha de perfil ocorre **exclusivamente após** a conclusão do nivelamento inicial CEFR (`CefrAssessmentService` em `docs/prompts-spec.md` §5), evitando viés de calibração linguística ou efeito teto em usuários sem comprometimento cognitivo persistente (`40–50%` segundo Veeh et al., 2017; *expertise-reversal effect*, Sweller, 2017).
+- **Linguagem Não Estigmatizante (Chau et al., 2026):** A interface apresenta o modo `tab_support` como suporte adaptativo de ritmo e baixa carga cognitiva (reversível a qualquer momento, sem exigir declaração diagnóstica clínica).
+
+```python
+CognitiveProfile = Literal["standard", "tab_support"]
+EnergyMoodState = Literal["low_energy", "stable", "accelerated"]
+
+TAB_COMPASSIONATE_GRACE_DAYS: int = 3
+TAB_MAX_NEW_UNITS_PER_DAY: int = 4
+TAB_PACING_GUARD_SESSIONS_THRESHOLD: int = 2
+TAB_MAX_BLOCKED_TARGET_ITEMS: int = 2
+TAB_MAX_CLUSTER_ITEMS: int = 4
+
+
+class UpdatePreferencesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    cognitive_profile: CognitiveProfile
+```
+
+- **Endpoint Canônico:** `PATCH /api/v1/auth/preferences`
+  - Recebe `UpdatePreferencesRequest` (`extra="forbid"`), atualiza `cognitive_profile` no documento do usuário (`users`) via `AuthService.update_preferences` e retorna `UserSessionDTO` (`HTTP 200`) contendo `cognitive_profile`.
+
+### 6.2 Check-In Pré-Sessão (`low_energy | stable | accelerated`) e Trava Anti-Hipomania
+
+Ao iniciar uma sessão (`CreateSessionRequest.energy_mood_state: EnergyMoodState | None = None`, assumindo `"stable"` como fallback quando `tab_support`), o `session_orch` calcula `TabSessionAdaptationDTO` (`build_tab_session_adaptation` em `features/session_orch/tab_adaptation.py`), respondendo às oscilações subclínicas interepisódicas (Rotenberg et al., 2025 `YMRS p = 0.010`; Chau et al., 2026; Ha et al., 2012 `CGI Mania r = -0.441`):
+
+| Estado (`energy_mood_state`) | Condições Diárias | Trava Anti-Hipomania (`pacing_guard_active`) | `max_new_units_today` | Política de Sessão (`TabSessionAdaptationDTO`) |
+| :--- | :--- | :---: | :---: | :--- |
+| **`low_energy`** | `sessions_today < 2` | `False` | **`4`** (ou `0` se fila vencida `>= 480s`) | `allow_gentle_recast = True`, `single_channel_recommended = True`, metas reduzidas (~`70%` em `>= 10 min`) e Etapa 1 condicional com *Recast* gentil (§6.5). |
+| **`stable`** | `sessions_today < 2` | `False` | **`4`** (ou `0` se fila vencida `>= 480s`) | `allow_gentle_recast = False`; mantém Etapa 1 (*Prompt*) com nota normalizadora segura (`supportive_note_pt` + `word_bank_cues`), *Single-Category Blocking* e agrupamento semântico. |
+| **`accelerated`** | Qualquer contagem diária | **`True`** | **`0`** | Ativa trava anti-hipomania: `apply_single_category_blocking()` retorna `[]` (`0` alvos `+1` inéditos), `max_new_units_today = 0` no `AtomicIngestionPipeline` e `guidance_message_pt` de ritmo protegido focado só em consolidação leve. |
+| Qualquer estado | **`sessions_today >= 2`** (`TAB_PACING_GUARD_SESSIONS_THRESHOLD`) | **`True`** | **`0`** | Bloqueia introdução de novos cartões FSRS (`max_new_units_today = 0` e `0` alvos `+1`) na 3ª+ sessão do mesmo dia civil local, preservando autonomia de saída sem punição de *streak*. |
+
+- **Controles de Calma e Pausas:** Em `tab_support`, `hide_countdown_timer = True`, `enable_mindfulness_anchor = True` e `break_checkpoint_after_sec = (duration_minutes * 60) // 2` quando `duration_minutes >= 20` (alinhado às pausas estruturadas de Veeh et al., 2017).
+
+### 6.3 Micro-Sessão de `5 min`, *Single-Category Blocking* e Agrupamento Semântico
+
+1. **Micro-Sessão de `5 min` (`duration_minutes = 5`, `300s`):**
+   - `TAB_ALLOWED_DURATIONS = {5, 10, 15, 20, 30}` (`allocate_session_time(..., allow_micro_duration=True)`). Solicitar `duration_minutes == 5` com `cognitive_profile == "standard"` lança `CognitiveEngineError(code="MICRO_DURATION_REQUIRES_TAB_SUPPORT")`.
+   - Fatiamento `20% / 60% / 20%`: **`60s` Aquecimento FSRS** (`warmup_item_cap = 2`) / **`180s` Produção Ativa** (`_TURN_DURATION_TARGETS[5] = (20, 45)s`, `_WORD_COUNT_TARGETS[5] = (45, 70)` palavras; janela coerente com `60s` de Sakın et al., 2026 e prevenção de queda de `RVPA` em Rotenberg et al., 2025) / **`60s` Feedback Corretivo**.
+   - **Limiar Suave de Prontidão & Ingestão Atômica (`is_gentle_tab`):** Quando `cognitive_profile == "tab_support"` e (`duration_minutes == 5` **OR** `energy_mood_state == "low_energy"`), o Bloco 2 e o `AtomicIngestionPipeline` reduzem o piso mínimo de sessão válida de `60.0s` / `50` palavras para **`min_speaking_duration_sec = 20.0`** e **`min_writing_word_count = 35`**, evitando falsos registros de abandono em micro-sessões concluídas.
+
+2. ***Single-Category Blocking* (`apply_single_category_blocking`):**
+   - Em `standard`, `Pipeline A` usa `category_rank ASC` para misturar até `3` categorias gramaticais distintas (Seção 3.2).
+   - Em `tab_support`, devido ao custo severo de alternância semântica (`Animals and Fruits ε² = 0.79`, Sakın et al., 2026) e interferência (`Trial B d = 1.00`, Ha et al., 2012):
+     - Se `pacing_guard_active == True`: retorna `[]` (`0` itens `+1`).
+     - Caso contrário: agrupa `target_items` por categoria (`error_category.value` ou `"active_chunk"`), seleciona a categoria predominante (maior número de itens vencidos, desempate por maior `rank_score` máximo e ordem lexicográfica) e limita a **`TAB_MAX_BLOCKED_TARGET_ITEMS = 2`** unidades da **mesma** categoria (`single_category_focus`).
+
+3. **Agrupamento Semântico (`build_semantic_clusters`) e Teto Diário (`TAB_MAX_NEW_UNITS_PER_DAY = 4`):**
+   - `build_semantic_clusters` agrupa unidades consolidadas em até `3` `TabSemanticClusterDTO`s rotulados contendo no máximo **`TAB_MAX_CLUSTER_ITEMS = 4`** expressões por bloco (com *fallback* por trilha quando o histórico ainda está vazio), acompanhados de `2–3` `sentence_starters` concretos (`build_sentence_starters`), compensando o déficit de `Semantic Clustering` (`p = 0.012`, Ha et al., 2012) e iniciação verbal (Sakın et al., 2026) via *borrowing* (Sweller, 2017).
+   - O `AtomicIngestionPipeline` aplica **`max_new_units_per_day = 4`** (`TAB_MAX_NEW_UNITS_PER_DAY`, abaixo do *span* inicial `K-CVLT Trial 1 = 5.08` em Ha et al., 2012 e dentro do limite de `3–4` itens de WM em Sweller, 2017), reduzindo para **`0`** quando `pacing_guard_active == True` ou quando a fila de revisões vencidas consome `>= 480s` (`DEBT_FREEZE_THRESHOLD_SEC`).
+
+### 6.4 Isenção de Penalidade por Latência no FSRS (`ignore_latency_penalties=True`)
+
+Velocidade psicomotora e tarefas Stroop não respondem ao treino no TAB (Veeh et al., 2017, $p > .05$) e menor latência não implica maior acurácia (Rotenberg et al., 2025). Quando `cognitive_profile == "tab_support"`, `PerformanceSignals.ignore_latency_penalties = True` é injetado no Bloco 1 e no `FeedbackStateMachine`:
+
+- **Em `is_high_friction(signals)` (`features/fsrs_scheduler/rating_mapper.py`):**
+  - Se `modality == "speaking"` e `ignore_latency_penalties == True`: retorna **`False`** (isenta integralmente `response_latency_ms > 3500` e `hesitation_ratio >= 0.30`).
+  - Se `modality == "writing"` e `ignore_latency_penalties == True`: ignora `response_latency_ms > 8000` (mantendo apenas `edit_backtrack_count >= 3`).
+- **Efeito:** Acertos limpos de 1ª tentativa em `speaking` (ou escrita lenta sem excesso de reedições) recebem **`Rating.Good (3)`** em vez de serem rebaixados para `Rating.Hard (2)`.
+
+### 6.5 Etapa 1 Condicional do `feedback_loop` (`stable`/`accelerated` vs. `low_energy`)
+
+| Condição de Entrada | Transição Pós-Detecção (`dispatch_stage1_prompt`) | Contrato de Resposta & Guardrails | Regra de Fechamento & FSRS |
+| :--- | :--- | :--- | :--- |
+| **`tab_support` + `energy_mood_state in {"stable", "accelerated"}`** (`allow_gentle_recast=False`) | `detected` → `prompted_attempt_1` (`attempt_count = 1`) | Mantém retenção de `target_correction` nas 4 camadas e `HintLeakGuard` (§1.3). Emite `Stage1PromptResponse` com `supportive_note_pt` normalizador (sanitizado por `_safe_supportive_note`) e `word_bank_cues` filtrados sem vazamento (`_filter_safe_word_bank_cues`), combatendo pessimismo/autodepreciação (`FLEI`, Veeh et al., 2017). | `attempt_1` válida → `reformulation_verified` (`Rating.Hard = 2`); falha → `recast_shown` (`Rating.Again = 1` após frase original inédita). |
+| **`tab_support` + `energy_mood_state == "low_energy"`** (`allow_gentle_recast=True`) | **`detected` → `recast_shown`** (`attempt_count = 2`, `recast_shown = True`, `noticed = True`) | Exclusivo de `tab_support` + `low_energy`: alivia custo de busca pré-frontal (Sweller *borrowing*) e evita espiral de incompetência (`MADRS d = 1.24`, Veeh et al., 2017). Emite `Stage2RecastResponse` com `target_correction`, `contrastive_explanation`, `supportive_note_pt` acolhedor e `word_bank_cues`. | **Anti-Cópia Mantido (Ha et al., 2012 `ROCF Copy` vs. `Delayed`):** Exige frase original inédita (`lexical_novelty_ratio >= 0.40`, `jaccard_token_overlap < 0.70`, `token_count >= 5`) para transitar a `reformulation_verified` (`Rating.Again = 1`). |
+
+> **Invariante de Segurança para `standard`:** A transição direta `detected → recast_shown` continua estritamente bloqueada quando `allow_gentle_recast == False` (ou `cognitive_profile == "standard"`).
+
+### 6.6 *Streak* Compassivo (`grace_days = 3`)
+
+Para mitigar abandono diante de oscilações interepisódicas (`38.5%` de *dropout* em Veeh et al., 2017), `tab_support` configura `streak_grace_days = TAB_COMPASSIONATE_GRACE_DAYS = 3` (`gamification.py`):
+- Seja `gap_days = (today_local - last_active_local_date).days`.
+- Se `gap_days == 1`: continuidade diária padrão (`current_streak_days + 1` ao ganhar XP).
+- Se **`2 <= gap_days <= 3`** (`streak_grace_days = 3`) e `stored_streak > 0`: `build_gamification_snapshot` preserva `current_streak_days` intacto e sinaliza `streak_protected_by_grace = True` (sem zeragem nem penalidade visual); ao concluir nova interação com XP, `apply_consistency_xp` incrementa `current_streak_days + 1`.
+- Se `gap_days > 3`: `current_streak_days` é zerado no snapshot e reinicia em `1` na próxima sessão.
+
+### 6.7 Critérios Adicionais de Aceitação (`pytest` — Casos 7–10)
+
+### Caso 7 — `test_tab_onboarding_preferences_and_pacing_guard`
+- **Módulo:** `tests/auth/test_preferences.py` & `tests/session_orch/test_tab_adaptation.py`
+- **Ações & Asserções:**
+  1. Usuário autenticado envia `PATCH /api/v1/auth/preferences` com `{"cognitive_profile": "tab_support"}` após o onboarding CEFR → `HTTP 200`, `user.cognitive_profile == "tab_support"` sem recalibrar `cefr_band`.
+  2. `build_tab_session_adaptation(energy_mood_state="accelerated", ...)` → `pacing_guard_active is True`, `max_new_units_today == 0` e `blocked_targets == []`.
+  3. `build_tab_session_adaptation(energy_mood_state="stable", sessions_today=2, ...)` → `pacing_guard_active is True`, `max_new_units_today == 0` e `blocked_targets == []`.
+
+### Caso 8 — `test_tab_single_category_blocking_clusters_and_daily_cap_4`
+- **Módulo:** `tests/session_orch/test_tab_adaptation.py`
+- **Ações & Asserções:**
+  1. `apply_single_category_blocking()` recebe candidatos em `3` categorias distintas → retorna no máximo `2` itens e `len({i.unit.error_category for i in blocked}) == 1`.
+  2. `build_semantic_clusters()` organiza unidades em grupos com no máximo `4` itens por cluster (`TAB_MAX_CLUSTER_ITEMS == 4`).
+  3. `AtomicIngestionPipeline.ingest_session()` com `max_new_units_per_day=4` admite no máximo `4` novos cards FSRS no dia civil local.
+
+### Caso 9 — `test_tab_fsrs_ignores_latency_penalties_and_compassionate_streak`
+- **Módulo:** `tests/fsrs_scheduler/test_rating_mapper.py` & `tests/session_orch/test_tab_adaptation.py`
+- **Ações & Asserções:**
+  1. `compute_fsrs_rating(PerformanceSignals(..., modality="speaking", produced_correctly_first_try=True, response_latency_ms=6000, hesitation_ratio=0.45, ignore_latency_penalties=True))` → **`Rating.Good (3)`**.
+  2. `build_gamification_snapshot(..., streak_grace_days=3)` com `gap_days == 3` mantém `current_streak_days` preservado e `streak_protected_by_grace is True`; com `gap_days == 4` zera `current_streak_days == 0`.
+
+### Caso 10 — `test_tab_conditional_stage1_gentle_recast_vs_normalized_prompt`
+- **Módulo:** `tests/feedback_loop/test_state_machine.py`
+- **Ações & Asserções:**
+  1. `dispatch_stage1_prompt(..., allow_gentle_recast=False, supportive_note_pt=..., word_bank_cues=...)` (`stable`) → `Stage1PromptResponse` com `attempt_count == 1`, `"target_correction" not in payload`, e `supportive_note_pt` / `word_bank_cues` sanitizados pelo filtro anti-vazamento.
+  2. `dispatch_stage1_prompt(..., allow_gentle_recast=True, ...)` (`low_energy`) → transição condicional `detected → recast_shown` (`attempt_count == 2`), emitindo `Stage2RecastResponse` com `requires_original_sentence is True` e filtro anti-cópia ativo antes de `reformulation_verified`.

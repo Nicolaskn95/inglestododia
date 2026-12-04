@@ -33,9 +33,10 @@ services:
       - GEMINI_MODEL=gemini-4-hydrogen
       - GEMINI_EMBEDDING_MODEL=gemini-embedding-001
       - GEMINI_TTS_MODEL=gemini-3.8-flash-lite-tts
-      - DEFAULT_USER_ID=00000000-0000-4000-8000-000000000001
-      - DEFAULT_CEFR_BAND=B2
+      - YOUTUBE_API_KEY=${YOUTUBE_API_KEY:-}
       - DEFAULT_TIMEZONE=America/Sao_Paulo
+      - JWT_SECRET_KEY=${JWT_SECRET_KEY:-dev-insecure-jwt-secret-change-in-production}
+      - SEED_USERS_ON_STARTUP=${SEED_USERS_ON_STARTUP:-true}
       - CORS_ORIGINS=["http://localhost:3000"]
     depends_on:
       mongodb:

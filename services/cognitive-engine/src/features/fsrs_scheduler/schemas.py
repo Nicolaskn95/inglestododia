@@ -78,6 +78,7 @@ class PerformanceSignals(BaseModel):
     response_latency_ms: int = Field(ge=0)
     hesitation_ratio: float = Field(ge=0.0, le=1.0)
     edit_backtrack_count: int = Field(ge=0)
+    ignore_latency_penalties: bool = False
 
 
 class MemoryUnitState(BaseModel):

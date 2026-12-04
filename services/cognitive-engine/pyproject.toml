@@ -13,6 +13,8 @@ dependencies = [
     "google-genai>=3.2.0",
     "python-multipart>=0.0.17",
     "tzdata>=2024.2",
+    "argon2-cffi>=23.1.0",
+    "pyjwt>=2.10.0",
 ]
 
 [dependency-groups]

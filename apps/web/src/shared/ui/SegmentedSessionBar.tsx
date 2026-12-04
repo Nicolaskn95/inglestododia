@@ -1,6 +1,6 @@
 "use client";
 
-import { Clock, Pause, Play, X } from "lucide-react";
+import { Clock, Pause, Play, Sparkles, X } from "lucide-react";
 import type { SessionBlockId, TimeAllocation } from "@/shared/api/contracts";
 import { cn } from "@/shared/lib/cn";
 
@@ -12,6 +12,7 @@ export interface SegmentedSessionBarProps {
   readonly activeBlockProgressPct?: number;
   readonly remainingSeconds?: number;
   readonly isTimerPaused?: boolean;
+  readonly calmProgressMode?: boolean;
   readonly onToggleTimer?: () => void;
   readonly onExit?: () => void;
   readonly className?: string;
@@ -58,6 +59,7 @@ export function SegmentedSessionBar({
   activeBlockProgressPct = 0,
   remainingSeconds,
   isTimerPaused = false,
+  calmProgressMode = false,
   onToggleTimer,
   onExit,
   className,
@@ -197,27 +199,37 @@ export function SegmentedSessionBar({
           })}
         </div>
 
-        <div
-          data-testid="session-timer-pill"
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-slate-200 bg-white px-3 py-1 text-xs font-extrabold text-ink-primary tabular-nums-strict"
-        >
-          <Clock className="h-3.5 w-3.5 text-brand-cobalt" aria-hidden="true" />
-          <span>{timerDisplay}</span>
-          {mode === "live" && onToggleTimer && (
-            <button
-              type="button"
-              onClick={onToggleTimer}
-              aria-label={isTimerPaused ? "Retomar cronômetro" : "Pausar cronômetro"}
-              className="ml-0.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-100 text-ink-secondary hover:bg-slate-200 hover:text-ink-primary"
-            >
-              {isTimerPaused ? (
-                <Play className="h-3 w-3 fill-current" aria-hidden="true" />
-              ) : (
-                <Pause className="h-3 w-3 fill-current" aria-hidden="true" />
-              )}
-            </button>
-          )}
-        </div>
+        {calmProgressMode ? (
+          <div
+            data-testid="calm-progress-indicator"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-brand-emerald/45 bg-brand-emerald-soft px-3 py-1 text-xs font-extrabold text-[#2B6B00] tabular-nums-strict"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-brand-emerald" aria-hidden="true" />
+            <span>Ritmo calmo · {overallPct}%</span>
+          </div>
+        ) : (
+          <div
+            data-testid="session-timer-pill"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-full border-2 border-slate-200 bg-white px-3 py-1 text-xs font-extrabold text-ink-primary tabular-nums-strict"
+          >
+            <Clock className="h-3.5 w-3.5 text-brand-cobalt" aria-hidden="true" />
+            <span>{timerDisplay}</span>
+            {mode === "live" && onToggleTimer && (
+              <button
+                type="button"
+                onClick={onToggleTimer}
+                aria-label={isTimerPaused ? "Retomar cronômetro" : "Pausar cronômetro"}
+                className="ml-0.5 inline-flex h-5 w-5 items-center justify-center rounded-full bg-slate-100 text-ink-secondary hover:bg-slate-200 hover:text-ink-primary"
+              >
+                {isTimerPaused ? (
+                  <Play className="h-3 w-3 fill-current" aria-hidden="true" />
+                ) : (
+                  <Pause className="h-3 w-3 fill-current" aria-hidden="true" />
+                )}
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">

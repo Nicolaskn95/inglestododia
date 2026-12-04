@@ -31,10 +31,14 @@ from core.gemini_client import (
     GeminiProductionAnalysis,
     GeneratedScenarioPayload,
     StubGeminiClient,
+    TabPromptContext,
 )
+from features.auth.dependencies import get_current_user, require_onboarded_user
+from features.auth.schemas import UserDocument
 from features.feedback_loop.schemas import AllowedHintType, ErrorCategory
 from features.fsrs_scheduler.scheduler_port import PyFSRSSchedulerAdapter
 from features.memory_rag.repository import InMemoryMemoryRAGRepository
+from features.music_immersion.schemas import LrcLineDTO, MusicCurationOutput
 from main import app
 
 DEFAULT_TEST_USER_ID = UUID("00000000-0000-4000-8000-000000000001")
@@ -232,8 +236,10 @@ class LeakingGeminiStub:
         error_category: str,
         hint_type: str,
         context_sentence: str = "",
+        tab_context: TabPromptContext | None = None,
     ) -> str:
         """Return a hint that intentionally leaks target_correction to test HintLeakGuard."""
+        _ = tab_context
         self.hint_calls.append(
             {
                 "original_span": original_span,
@@ -255,8 +261,12 @@ class LeakingGeminiStub:
         error_category: str,
         user_attempt: str,
         stage: Literal["stage_1_prompt", "stage_2_recast"],
+        contrastive_explanation: str = "",
+        cefr_band: str = "B2",
+        tab_context: TabPromptContext | None = None,
     ) -> AttemptVerificationResult:
         """Return the next scripted verification result (or default)."""
+        _ = (contrastive_explanation, cefr_band, tab_context)
         self.verification_calls.append(
             {
                 "original_span": original_span,
@@ -282,6 +292,7 @@ class LeakingGeminiStub:
         consolidated_items: list[str],
         target_items: list[str],
         episodic_notes: list[str],
+        tab_context: TabPromptContext | None = None,
     ) -> GeneratedScenarioPayload:
         """Record scenario inputs (including target_i_plus_1 items) and return offline scenario."""
         self.last_scenario_request = {
@@ -294,6 +305,7 @@ class LeakingGeminiStub:
             "consolidated_items": list(consolidated_items),
             "target_items": list(target_items),
             "episodic_notes": list(episodic_notes),
+            "tab_context": tab_context,
         }
         return await self._scenario_delegate.generate_production_scenario(
             session_mode=session_mode,
@@ -305,6 +317,7 @@ class LeakingGeminiStub:
             consolidated_items=consolidated_items,
             target_items=target_items,
             episodic_notes=episodic_notes,
+            tab_context=tab_context,
         )
 
     async def analyze_production(
@@ -319,6 +332,7 @@ class LeakingGeminiStub:
         text_input: str | None = None,
         audio_bytes: bytes | None = None,
         audio_mime_type: str | None = None,
+        tab_context: TabPromptContext | None = None,
     ) -> GeminiProductionAnalysis:
         """Return configurable GeminiProductionAnalysis (defaults to a leaking Stage 1 hint)."""
         self.production_analysis_calls.append(
@@ -332,6 +346,7 @@ class LeakingGeminiStub:
                 "text_input": text_input,
                 "audio_bytes_len": len(audio_bytes) if audio_bytes is not None else 0,
                 "audio_mime_type": audio_mime_type,
+                "tab_context": tab_context,
             }
         )
         if self._production_analysis_queue:
@@ -398,6 +413,24 @@ class LeakingGeminiStub:
         self.tts_calls.append({"text": text, "style": style, "voice": voice})
         return self._tts_audio_bytes
 
+    async def curate_music_excerpts(
+        self,
+        *,
+        title: str,
+        artist: str,
+        cefr_band: str,
+        timed_lines: list[LrcLineDTO],
+        tab_context: TabPromptContext | None = None,
+    ) -> MusicCurationOutput:
+        """Delegate music excerpt curation to StubGeminiClient cleanly."""
+        return await self._scenario_delegate.curate_music_excerpts(
+            title=title,
+            artist=artist,
+            cefr_band=cefr_band,
+            timed_lines=timed_lines,
+            tab_context=tab_context,
+        )
+
 
 @pytest.fixture
 def frozen_clock() -> FrozenClock:
@@ -452,12 +485,27 @@ async def api_client(
     test_settings: Settings,
 ) -> AsyncIterator[AsyncClient]:
     """Return an offline httpx.AsyncClient wired to FastAPI via app.dependency_overrides."""
+    now_utc = frozen_clock.now_utc()
+    test_user = UserDocument(
+        user_id=DEFAULT_TEST_USER_ID,
+        username="testuser",
+        username_normalized="testuser",
+        display_name="Test User",
+        password_hash="test",
+        onboarding_completed=True,
+        cefr_band="B2",
+        timezone="America/Sao_Paulo",
+        created_at=now_utc,
+        updated_at=now_utc,
+    )
     app.dependency_overrides[get_rag_repo] = lambda: rag_repo
     app.dependency_overrides[get_clock] = lambda: frozen_clock
     app.dependency_overrides[get_embeddings] = lambda: embedding_stub
     app.dependency_overrides[get_gemini_client] = lambda: gemini_stub
     app.dependency_overrides[get_fsrs_adapter] = lambda: fsrs_adapter
     app.dependency_overrides[get_settings] = lambda: test_settings
+    app.dependency_overrides[get_current_user] = lambda: test_user
+    app.dependency_overrides[require_onboarded_user] = lambda: test_user
 
     transport = ASGITransport(app=app)
     try:

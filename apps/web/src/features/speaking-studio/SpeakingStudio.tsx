@@ -29,8 +29,10 @@ import type {
   ProductionScenarioDTO,
   ProductionTurnResponse,
   SessionTrack,
+  TabSessionAdaptationDTO,
   TtsPersona,
 } from "@/shared/api/contracts";
+import { CognitiveAidPanel } from "@/features/tab-support";
 import { cn } from "@/shared/lib/cn";
 import {
   formatErrorCategoryLabel,
@@ -51,6 +53,7 @@ export interface SpeakingStudioProps {
   readonly scenario: ProductionScenarioDTO;
   readonly sessionTrack: SessionTrack;
   readonly apiClient?: ApiClientPort;
+  readonly tabAdaptation?: TabSessionAdaptationDTO | null;
   readonly onTurnCompleted?: (turn: ProductionTurnResponse) => void;
   readonly onProceedToFeedback?: () => void;
 }
@@ -172,6 +175,7 @@ export function SpeakingStudio({
   scenario,
   sessionTrack,
   apiClient,
+  tabAdaptation = null,
   onTurnCompleted,
   onProceedToFeedback,
 }: SpeakingStudioProps) {
@@ -645,6 +649,31 @@ export function SpeakingStudio({
   const isOverDurationBand = elapsedSec > maxSec;
   const durationProgressPct = Math.min(100, Math.round((elapsedSec / maxSec) * 100));
   const isMicLocked = recordingState === "recording" || recordingState === "submitting";
+  const hideCountdownTimer = Boolean(
+    tabAdaptation?.enabled && tabAdaptation.hide_countdown_timer,
+  );
+
+  const producedTargetWords = useMemo(() => {
+    if (!tabAdaptation?.enabled || tabAdaptation.semantic_clusters.length === 0) {
+      return [] as readonly string[];
+    }
+    const combinedTranscript = turns.map((t) => t.transcript).join(" ").toLowerCase();
+    const seen = new Set<string>();
+    const found: string[] = [];
+    for (const cluster of tabAdaptation.semantic_clusters) {
+      for (const item of cluster.items.slice(0, 4)) {
+        const candidate = item.trim();
+        if (!candidate || seen.has(candidate.toLowerCase())) {
+          continue;
+        }
+        if (combinedTranscript.includes(candidate.toLowerCase())) {
+          seen.add(candidate.toLowerCase());
+          found.push(candidate);
+        }
+      }
+    }
+    return found;
+  }, [tabAdaptation, turns]);
 
   const micSelectorControl = isMicListSupported ? (
     <div className="flex min-w-[240px] flex-1 items-center gap-2">
@@ -694,6 +723,20 @@ export function SpeakingStudio({
 
   return (
     <div data-testid="speaking-studio" className="space-y-5">
+      {tabAdaptation?.enabled && (
+        <CognitiveAidPanel
+          adaptation={tabAdaptation}
+          producedTargetWords={producedTargetWords}
+          onSpeakText={(phrase) => void handlePlayTts(`aid:${phrase}`, phrase)}
+          speakingText={
+            ttsPlayingKey && ttsPlayingKey.startsWith("aid:")
+              ? ttsPlayingKey.slice(4)
+              : null
+          }
+          modality="speaking"
+        />
+      )}
+
       {/* Main Interactive Interviewer TTS + Web Audio Recorder Card */}
       <Card accent="cobalt">
         <CardHeader className="pb-3">
@@ -710,8 +753,13 @@ export function SpeakingStudio({
               </div>
             </div>
 
-            <Badge variant="cobalt" className="tabular-nums-strict">
-              Meta por turno: {minSec}–{maxSec}s
+            <Badge
+              variant={hideCountdownTimer ? "emerald" : "cobalt"}
+              className="tabular-nums-strict"
+            >
+              {hideCountdownTimer
+                ? "Ritmo calmo · sem pressão de tempo"
+                : `Meta por turno: ${minSec}–${maxSec}s`}
             </Badge>
           </div>
         </CardHeader>
@@ -820,24 +868,42 @@ export function SpeakingStudio({
                 </div>
               </div>
 
-              <div
-                data-testid="recording-timer"
-                className={cn(
-                  "inline-flex items-center gap-2 rounded-2xl border-2 px-3.5 py-1.5 font-display text-lg font-extrabold tabular-nums-strict",
-                  recordingState === "recording"
-                    ? isInDurationBand
-                      ? "border-brand-emerald bg-brand-emerald-soft text-[#2B6B00]"
-                      : isOverDurationBand
-                        ? "border-brand-amber bg-brand-amber-soft text-[#9A5200]"
-                        : "border-brand-coral/50 bg-brand-coral-soft text-[#B91C1C]"
-                    : "border-slate-200 bg-surface-canvas text-ink-primary",
-                )}
-              >
-                <span>{formatSecondsAsClock(elapsedSec)}</span>
-                <span className="text-[11px] font-bold text-ink-muted">
-                  / {minSec}–{maxSec}s
-                </span>
-              </div>
+              {hideCountdownTimer ? (
+                <div
+                  data-testid="recording-calm-indicator"
+                  className={cn(
+                    "inline-flex items-center gap-2 rounded-2xl border-2 px-3.5 py-1.5 font-display text-xs font-extrabold",
+                    recordingState === "recording"
+                      ? "border-brand-cobalt/45 bg-brand-cobalt-soft/60 text-[#0369A1]"
+                      : "border-slate-200 bg-surface-canvas text-ink-secondary",
+                  )}
+                >
+                  <span>
+                    {recordingState === "recording"
+                      ? "Captando fala · sem pressa"
+                      : "Sem contagem regressiva"}
+                  </span>
+                </div>
+              ) : (
+                <div
+                  data-testid="recording-timer"
+                  className={cn(
+                    "inline-flex items-center gap-2 rounded-2xl border-2 px-3.5 py-1.5 font-display text-lg font-extrabold tabular-nums-strict",
+                    recordingState === "recording"
+                      ? isInDurationBand
+                        ? "border-brand-emerald bg-brand-emerald-soft text-[#2B6B00]"
+                        : isOverDurationBand
+                          ? "border-brand-amber bg-brand-amber-soft text-[#9A5200]"
+                          : "border-brand-coral/50 bg-brand-coral-soft text-[#B91C1C]"
+                      : "border-slate-200 bg-surface-canvas text-ink-primary",
+                  )}
+                >
+                  <span>{formatSecondsAsClock(elapsedSec)}</span>
+                  <span className="text-[11px] font-bold text-ink-muted">
+                    / {minSec}–{maxSec}s
+                  </span>
+                </div>
+              )}
             </div>
 
             {/* Duration progress bar toward 30-90s target */}

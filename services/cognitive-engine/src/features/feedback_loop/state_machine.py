@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Literal
 from uuid import UUID
 
@@ -13,11 +14,15 @@ from core.exceptions import (
     ResourceNotFoundError,
     UnchangedOrEmptyAttemptError,
 )
-from core.gemini_client import GeminiPort
+from core.gemini_client import GeminiPort, TabPromptContext
 from features.feedback_loop.hint_guard import (
     assert_no_target_leak_in_payload,
+    build_tab_feedback_note_pt,
+    build_word_bank_cues,
     compute_jaccard_token_overlap,
     compute_lexical_novelty_ratio,
+    filter_safe_word_bank_cues,
+    leaks_target,
     normalize_text,
     sanitize_hint_prompt_with_audit,
     tokenize_normalized,
@@ -107,6 +112,55 @@ def _safe_contrastive_explanation(unit: LearningUnitDocument) -> str:
     return raw[:220]
 
 
+def _filter_safe_word_bank_cues(
+    cues: Sequence[str] | None,
+    original_span: str,
+    target_correction: str,
+) -> list[str]:
+    """Filter Stage 1 word-bank cues so none leak target_correction tokens."""
+    return filter_safe_word_bank_cues(cues, original_span, target_correction)
+
+
+def _resolve_stage2_tab_scaffolds(
+    *,
+    is_tab: bool,
+    energy_mood_state: str,
+    cefr_band: str,
+    error_category: ErrorCategory,
+    is_retry: bool,
+) -> tuple[str | None, list[str]]:
+    if not is_tab:
+        return None, []
+    return (
+        build_tab_feedback_note_pt(
+            energy_mood_state=energy_mood_state,
+            cefr_band=cefr_band,
+            stage="stage_2_recast",
+            is_retry=is_retry,
+        ),
+        build_word_bank_cues(error_category, cefr_band=cefr_band),
+    )
+
+
+def _safe_supportive_note(
+    note: str | None,
+    original_span: str,
+    target_correction: str,
+) -> str | None:
+    """Return supportive_note_pt if provided and free of target_correction leaks."""
+    if note is None:
+        return None
+    cleaned = note.strip()
+    if not cleaned:
+        return None
+    if leaks_target(cleaned, original_span, target_correction):
+        return (
+            "Sem pressa: observe a pista acima e tente ajustar a frase do seu jeito "
+            "antes de avançarmos."
+        )
+    return cleaned
+
+
 class FeedbackStateMachine:
     """Enforces 2-step corrective feedback (Prompt -> Recast -> Original Reformulation)."""
 
@@ -147,10 +201,69 @@ class FeedbackStateMachine:
         error_node_id: UUID,
         *,
         modality: Literal["speaking", "writing"] = "writing",
-    ) -> Stage1PromptResponse:
-        """Transition detected -> prompted_attempt_1 and emit leak-guarded Stage1PromptResponse."""
+        allow_gentle_recast: bool = False,
+        supportive_note_pt: str | None = None,
+        word_bank_cues: list[str] | None = None,
+        tab_context: TabPromptContext | None = None,
+    ) -> Stage1PromptResponse | Stage2RecastResponse:
+        """Transition detected -> prompted_attempt_1 (or gentle recast_shown when low_energy)."""
         unit = await self._require_error_node(user_id, error_node_id)
         current_state = unit.feedback_state or FeedbackState.DETECTED
+        assert unit.error_category is not None
+        now_utc = self._clock.now_utc()
+
+        if allow_gentle_recast:
+            if current_state != FeedbackState.DETECTED:
+                raise InvalidStateTransitionError(
+                    "Gentle recast can only be dispatched from 'detected' state.",
+                    details={"from_state": current_state.value},
+                )
+            if unit.attempt_count != 0:
+                raise InvalidStateTransitionError(
+                    "Gentle recast can only be dispatched when attempt_count == 0.",
+                    details={"attempt_count": unit.attempt_count},
+                )
+            gentle_explanation = _safe_contrastive_explanation(unit)
+            resolved_note = (
+                supportive_note_pt.strip()
+                if supportive_note_pt and supportive_note_pt.strip()
+                else (
+                    "Tudo bem travar nessa estrutura — aqui está a forma natural para você "
+                    "usar sem pressão. Agora crie uma frase sua com ela no seu ritmo."
+                )
+            )
+            cleaned_cues = [cue.strip() for cue in (word_bank_cues or []) if cue.strip()]
+            updated = await self._repository.atomic_update_feedback_state(
+                user_id=user_id,
+                unit_id=error_node_id,
+                expected_state=FeedbackState.DETECTED,
+                expected_attempt_count=0,
+                updates={
+                    "feedback_state": FeedbackState.RECAST_SHOWN,
+                    "attempt_count": 2,
+                    "recast_shown": True,
+                    "noticed": True,
+                    "contrastive_explanation": gentle_explanation,
+                    "updated_at": now_utc,
+                },
+            )
+            if updated is None:
+                raise InvalidStateTransitionError(
+                    "Concurrent state update prevented gentle recast dispatch.",
+                    details={"error_node_id": str(error_node_id)},
+                )
+            return Stage2RecastResponse(
+                error_node_id=updated.unit_id,
+                attempt_count=2,
+                original_span=updated.original_span,
+                error_category=unit.error_category.value,
+                target_correction=updated.target_correction,
+                contrastive_explanation=gentle_explanation,
+                requires_original_sentence=True,
+                supportive_note_pt=resolved_note,
+                word_bank_cues=cleaned_cues,
+            )
+
         transition_state(current_state, FeedbackState.PROMPTED_ATTEMPT_1)
 
         if unit.attempt_count != 0:
@@ -159,7 +272,6 @@ class FeedbackStateMachine:
                 details={"attempt_count": unit.attempt_count},
             )
 
-        assert unit.error_category is not None
         hint_type = select_hint_type(
             error_category=unit.error_category,
             modality=modality,
@@ -167,13 +279,23 @@ class FeedbackStateMachine:
         )
 
         context_sentence = unit.context_examples[-1] if unit.context_examples else ""
-        raw_hint = await self._gemini_client.generate_stage1_hint(
-            original_span=unit.original_span,
-            target_correction=unit.target_correction,
-            error_category=unit.error_category.value,
-            hint_type=hint_type.value,
-            context_sentence=context_sentence,
-        )
+        if tab_context is not None:
+            raw_hint = await self._gemini_client.generate_stage1_hint(
+                original_span=unit.original_span,
+                target_correction=unit.target_correction,
+                error_category=unit.error_category.value,
+                hint_type=hint_type.value,
+                context_sentence=context_sentence,
+                tab_context=tab_context,
+            )
+        else:
+            raw_hint = await self._gemini_client.generate_stage1_hint(
+                original_span=unit.original_span,
+                target_correction=unit.target_correction,
+                error_category=unit.error_category.value,
+                hint_type=hint_type.value,
+                context_sentence=context_sentence,
+            )
 
         safe_hint, was_intercepted = sanitize_hint_prompt_with_audit(
             hint_prompt=raw_hint,
@@ -185,7 +307,17 @@ class FeedbackStateMachine:
             self.hint_leak_intercepted_total += 1
             hint_type = AllowedHintType.METALINGUISTIC_CLUE
 
-        now_utc = self._clock.now_utc()
+        safe_cues = _filter_safe_word_bank_cues(
+            word_bank_cues,
+            unit.original_span,
+            unit.target_correction,
+        )
+        safe_note = _safe_supportive_note(
+            supportive_note_pt,
+            unit.original_span,
+            unit.target_correction,
+        )
+
         updated = await self._repository.atomic_update_feedback_state(
             user_id=user_id,
             unit_id=error_node_id,
@@ -212,6 +344,8 @@ class FeedbackStateMachine:
             error_category=unit.error_category.value,
             hint_type=hint_type,
             hint_prompt=safe_hint,
+            supportive_note_pt=safe_note,
+            word_bank_cues=safe_cues,
         )
         assert_no_target_leak_in_payload(updated.attempt_count, response.model_dump())
         return response
@@ -223,11 +357,24 @@ class FeedbackStateMachine:
         request: SubmitAttemptRequest,
         *,
         user_timezone: str = "America/Sao_Paulo",
+        ignore_latency_penalties: bool | None = None,
     ) -> FeedbackTurnResponse:
         """Process a learner's Stage 1 self-repair or Stage 2 original reformulation attempt."""
         unit = await self._require_error_node(user_id, error_node_id)
         assert unit.error_category is not None
         current_state = unit.feedback_state or FeedbackState.DETECTED
+
+        profile = await self._repository.get_user_profile(user_id)
+        is_tab = bool(profile and profile.get("cognitive_profile") == "tab_support")
+        cefr_band = str((profile.get("cefr_band") if profile else None) or unit.cefr_band or "B2")
+        energy_mood_state = str(
+            (profile.get("preferred_energy_mood") if profile else None) or "stable"
+        )
+        tab_context = TabPromptContext(enabled=True, cefr_band=cefr_band) if is_tab else None
+        if ignore_latency_penalties is None:
+            resolved_ignore_latency = is_tab
+        else:
+            resolved_ignore_latency = ignore_latency_penalties
 
         normalized_submission = normalize_text(request.submission)
         if not normalized_submission:
@@ -258,6 +405,9 @@ class FeedbackStateMachine:
                 error_category=unit.error_category.value,
                 user_attempt=request.submission,
                 stage="stage_1_prompt",
+                contrastive_explanation=unit.contrastive_explanation,
+                cefr_band=cefr_band,
+                tab_context=tab_context,
             )
 
             if verification.target_structure_fixed and verification.meaning_coherent:
@@ -276,6 +426,7 @@ class FeedbackStateMachine:
                     response_latency_ms=request.response_latency_ms,
                     hesitation_ratio=request.hesitation_ratio,
                     edit_backtrack_count=request.edit_backtrack_count,
+                    ignore_latency_penalties=resolved_ignore_latency,
                 )
                 fsrs_result = await self._fsrs_service.record_review(
                     user_id=user_id,
@@ -333,6 +484,13 @@ class FeedbackStateMachine:
                 raise InvalidStateTransitionError(
                     "Concurrent state update during transition to recast_shown."
                 )
+            supportive_note, word_cues = _resolve_stage2_tab_scaffolds(
+                is_tab=is_tab,
+                energy_mood_state=energy_mood_state,
+                cefr_band=cefr_band,
+                error_category=unit.error_category,
+                is_retry=False,
+            )
             return Stage2RecastResponse(
                 error_node_id=updated.unit_id,
                 attempt_count=2,
@@ -341,6 +499,8 @@ class FeedbackStateMachine:
                 target_correction=updated.target_correction,
                 contrastive_explanation=explanation,
                 requires_original_sentence=True,
+                supportive_note_pt=supportive_note,
+                word_bank_cues=word_cues,
             )
 
         if current_state == FeedbackState.RECAST_SHOWN:
@@ -360,8 +520,23 @@ class FeedbackStateMachine:
             )
 
             explanation = _safe_contrastive_explanation(unit)
+            supportive_note, word_cues = _resolve_stage2_tab_scaffolds(
+                is_tab=is_tab,
+                energy_mood_state=energy_mood_state,
+                cefr_band=cefr_band,
+                error_category=unit.error_category,
+                is_retry=True,
+            )
             if not passes_anti_copy:
                 next_attempt = unit.attempt_count + 1
+                anti_copy_note = (
+                    f"Sua frase precisa ter pelo menos {MIN_STAGE2_TOKEN_COUNT} palavras em "
+                    f"inglês (você enviou {len(tokens)}). Clique em um início acima e "
+                    "complete com sua ideia."
+                    if len(tokens) < MIN_STAGE2_TOKEN_COUNT
+                    else "Sua frase ficou muito parecida com o exemplo acima. Mude o assunto "
+                    "ou as palavras ao redor mantendo a mesma estrutura."
+                )
                 updated = await self._repository.atomic_update_feedback_state(
                     user_id=user_id,
                     unit_id=error_node_id,
@@ -384,6 +559,9 @@ class FeedbackStateMachine:
                     target_correction=updated.target_correction,
                     contrastive_explanation=explanation,
                     requires_original_sentence=True,
+                    feedback_note=anti_copy_note,
+                    supportive_note_pt=supportive_note,
+                    word_bank_cues=word_cues,
                 )
 
             verification = await self._gemini_client.verify_feedback_attempt(
@@ -392,9 +570,17 @@ class FeedbackStateMachine:
                 error_category=unit.error_category.value,
                 user_attempt=request.submission,
                 stage="stage_2_recast",
+                contrastive_explanation=unit.contrastive_explanation,
+                cefr_band=cefr_band,
+                tab_context=tab_context,
             )
             if not (verification.target_structure_fixed and verification.meaning_coherent):
                 next_attempt = unit.attempt_count + 1
+                rejection_note = (
+                    verification.feedback_note.strip()
+                    or "Ainda não identificamos a estrutura aplicada em uma frase nova. "
+                    "Compare com a Forma Natural acima e tente ajustar."
+                )
                 updated = await self._repository.atomic_update_feedback_state(
                     user_id=user_id,
                     unit_id=error_node_id,
@@ -417,6 +603,9 @@ class FeedbackStateMachine:
                     target_correction=updated.target_correction,
                     contrastive_explanation=explanation,
                     requires_original_sentence=True,
+                    feedback_note=rejection_note,
+                    supportive_note_pt=supportive_note,
+                    word_bank_cues=word_cues,
                 )
 
             transition_state(FeedbackState.RECAST_SHOWN, FeedbackState.REFORMULATION_VERIFIED)

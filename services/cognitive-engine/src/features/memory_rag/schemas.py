@@ -428,6 +428,9 @@ class SessionEndPayload(BaseModel):
     candidate_chunks: list[IngestionCandidateChunk] = Field(default_factory=list)
     pre_recorded_error_categories: list[str] = Field(default_factory=list)
     fluency_metrics: dict[str, float] = Field(default_factory=dict)
+    max_new_units_per_day: int | None = Field(default=None, ge=0)
+    min_speaking_duration_sec: float | None = Field(default=None, ge=0.0)
+    min_writing_word_count: int | None = Field(default=None, ge=0)
 
 
 class IngestionReport(BaseModel):

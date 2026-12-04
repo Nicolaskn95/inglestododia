@@ -3,9 +3,44 @@
  * and `docs/pedagogy-engine.md` / `docs/PRD.md`.
  */
 
-export type DurationMinutes = 10 | 15 | 20 | 30;
+export type DurationMinutes = 5 | 10 | 15 | 20 | 30;
 
 export const DURATION_OPTIONS: readonly DurationMinutes[] = [10, 15, 20, 30] as const;
+
+export const TAB_DURATION_OPTIONS: readonly DurationMinutes[] = [5, 10, 15, 20, 30] as const;
+
+export type CognitiveProfile = "standard" | "tab_support";
+
+export type EnergyMoodState = "low_energy" | "stable" | "accelerated";
+
+export interface UpdatePreferencesRequest {
+  readonly cognitive_profile: CognitiveProfile;
+}
+
+export interface TabSemanticClusterDTO {
+  readonly category_label: string;
+  readonly items: readonly string[];
+}
+
+export interface TabSessionAdaptationDTO {
+  readonly enabled: boolean;
+  readonly energy_mood_state: EnergyMoodState;
+  readonly single_category_focus?: string | null;
+  readonly sentence_starters: readonly string[];
+  readonly semantic_clusters: readonly TabSemanticClusterDTO[];
+  readonly allow_gentle_recast: boolean;
+  readonly hide_countdown_timer: boolean;
+  readonly enable_mindfulness_anchor: boolean;
+  readonly single_channel_recommended: boolean;
+  readonly break_checkpoint_after_sec?: number | null;
+  readonly pacing_guard_active: boolean;
+  readonly max_new_units_today: number;
+  readonly compassionate_streak_grace_days: number;
+  readonly guidance_message_pt: string;
+  readonly cefr_band?: CefrBand;
+  readonly show_l1_gloss?: boolean;
+  readonly item_hints?: Readonly<Record<string, string>>;
+}
 
 export type SessionMode = "interview_prep" | "daily_learning";
 
@@ -25,7 +60,7 @@ export type SessionStatus =
   | "completed"
   | "abandoned";
 
-export type CefrBand = "A2" | "B1" | "B2" | "C1" | "C2";
+export type CefrBand = "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
 
 export type CalibrationMode = "normal" | "downshift";
 
@@ -91,6 +126,7 @@ export interface CreateSessionRequest {
   readonly modality: Modality;
   readonly custom_topic?: string | null;
   readonly selected_curated_topic_id?: string | null;
+  readonly energy_mood_state?: EnergyMoodState | null;
 }
 
 export interface GamificationSnapshot {
@@ -101,6 +137,7 @@ export interface GamificationSnapshot {
   readonly daily_goal_xp: number;
   readonly completed_today: boolean;
   readonly last_active_local_date?: string | null;
+  readonly streak_protected_by_grace?: boolean;
 }
 
 export interface FsrsReadinessSnapshot {
@@ -139,6 +176,8 @@ export interface HomeDashboardResponse {
   readonly recommended_modality: Modality;
   readonly today_curated_topic_preview: string;
   readonly available_durations: readonly DurationMinutes[];
+  readonly cognitive_profile?: CognitiveProfile;
+  readonly tab_adaptations?: TabSessionAdaptationDTO | null;
 }
 
 export type WarmupChallengeKind =
@@ -250,6 +289,9 @@ export interface SessionBootstrapResponse {
   readonly production_scenario: ProductionScenarioDTO;
   readonly watchlist_error_ids: readonly string[];
   readonly pending_error_nodes?: readonly FeedbackTurnResponse[];
+  readonly cognitive_profile?: CognitiveProfile;
+  readonly energy_mood_state?: EnergyMoodState;
+  readonly tab_adaptations?: TabSessionAdaptationDTO | null;
 }
 
 /**
@@ -265,6 +307,8 @@ export interface Stage1PromptResponse {
   readonly error_category: ErrorCategory;
   readonly hint_type: AllowedHintType;
   readonly hint_prompt: string;
+  readonly supportive_note_pt?: string | null;
+  readonly word_bank_cues?: readonly string[];
   /** Compile-time lock: target_correction is strictly forbidden during Stage 1. */
   readonly target_correction?: never;
   /** Compile-time lock: contrastive_explanation is strictly forbidden during Stage 1. */
@@ -281,6 +325,9 @@ export interface Stage2RecastResponse {
   readonly target_correction: string;
   readonly contrastive_explanation: string;
   readonly requires_original_sentence: true;
+  readonly feedback_note?: string | null;
+  readonly supportive_note_pt?: string | null;
+  readonly word_bank_cues?: readonly string[];
 }
 
 export interface ReformulationVerifiedResponse {
@@ -519,5 +566,249 @@ export interface TelemetryOverviewResponse {
   readonly daily_active_minutes: readonly DailyActiveVolumeDTO[];
   readonly total_active_minutes_window: number;
   readonly total_sessions_window: number;
+  readonly gamification: GamificationSnapshot;
+}
+
+/**
+ * Auth & CEFR Onboarding Diagnostic Contracts (Phase 0 + docs/levelCEFR/JSONSchema.md).
+ */
+export type CefrErrorCategory =
+  | "verb_tense"
+  | "subject_verb_agreement"
+  | "preposition"
+  | "article_determiner"
+  | "word_order"
+  | "false_friend_l1"
+  | "collocation_vocabulary"
+  | "mechanics_spelling";
+
+export type CefrInputModality = "text" | "audio_transcript";
+
+export interface CefrCriterionScore {
+  readonly level: CefrBand;
+  readonly score: number;
+  readonly evidence: string;
+}
+
+export interface CefrCriteriaBreakdown {
+  readonly lexical_range: CefrCriterionScore;
+  readonly grammatical_accuracy: CefrCriterionScore;
+  readonly syntactic_complexity: CefrCriterionScore;
+  readonly coherence_and_cohesion: CefrCriterionScore;
+}
+
+export interface CefrDetectedErrorItem {
+  readonly original_span: string;
+  readonly correction: string;
+  readonly category: CefrErrorCategory;
+  readonly explanation_pt: string;
+}
+
+export interface CefrEvaluationOutput {
+  readonly cefr_level: CefrBand;
+  readonly numeric_score: number;
+  readonly confidence_score: number;
+  readonly word_count: number;
+  readonly criteria_breakdown: CefrCriteriaBreakdown;
+  readonly gating_caps_triggered: readonly string[];
+  readonly detected_errors: readonly CefrDetectedErrorItem[];
+  readonly next_focus_pt: string;
+}
+
+export interface CefrProfileSnapshot {
+  readonly cefr_level: CefrBand;
+  readonly numeric_score: number;
+  readonly confidence_score: number;
+  readonly criteria_breakdown: CefrCriteriaBreakdown;
+  readonly next_focus_pt: string;
+  readonly gating_caps_triggered: readonly string[];
+  readonly assessed_at: string;
+}
+
+export interface UserSessionDTO {
+  readonly user_id: string;
+  readonly username: string;
+  readonly display_name: string;
+  readonly onboarding_completed: boolean;
+  readonly cefr_band: CefrBand | null;
+  readonly timezone: string;
+  readonly cefr_profile: CefrProfileSnapshot | null;
+  readonly cognitive_profile?: CognitiveProfile;
+}
+
+export interface LoginRequest {
+  readonly username: string;
+  readonly password: string;
+}
+
+export interface AuthTokenResponse {
+  readonly access_token: string;
+  readonly token_type: "bearer";
+  readonly expires_in_seconds: number;
+  readonly user: UserSessionDTO;
+}
+
+export interface LogoutResponse {
+  readonly logged_out: true;
+}
+
+export interface CefrAssessmentRequest {
+  readonly input_modality: CefrInputModality;
+  readonly task_prompt: string;
+  readonly user_response: string;
+}
+
+export interface SkipCefrOnboardingRequest {
+  readonly cefr_band?: CefrBand;
+  readonly cognitive_profile?: CognitiveProfile;
+}
+
+export interface CefrOnboardingResponse {
+  readonly assessment_id: string;
+  readonly user_id: string;
+  readonly input_modality: CefrInputModality;
+  readonly assessed_at: string;
+  readonly onboarding_completed: true;
+  readonly persisted_error_nodes_count: number;
+  readonly assessment: CefrEvaluationOutput;
+}
+
+/**
+ * Music Immersion (YouTube Data API v3 + .LRC + Detective Challenge) contracts
+ */
+export type MusicTargetType = "phrasal_verb" | "idiom" | "slang" | "collocation";
+export type MusicRegisterType = "informal" | "neutral" | "poetic" | "slang";
+export type MusicTrackSource = "seed_catalog" | "youtube_api" | "manual";
+
+export interface LrcLineDTO {
+  readonly time: number;
+  readonly text: string;
+}
+
+export interface SpokenToStandardDTO {
+  readonly spoken: string;
+  readonly standard: string;
+}
+
+export interface PublicDetectiveChallengeDTO {
+  readonly question: string;
+  readonly options: readonly string[];
+  readonly correctIndex?: number | null;
+  readonly contextClue?: string | null;
+  readonly formNote?: string | null;
+}
+
+export interface MusicExcerptViewDTO {
+  readonly excerpt_id: string;
+  readonly track_id: string;
+  readonly video_id: string;
+  readonly cefr_band: string;
+  readonly startSeconds: number;
+  readonly endSeconds: number;
+  readonly lines: readonly LrcLineDTO[];
+  readonly target_phrase: string;
+  readonly target_type: MusicTargetType;
+  readonly target_register: MusicRegisterType;
+  readonly spokenToStandard: readonly SpokenToStandardDTO[];
+  readonly challenge: PublicDetectiveChallengeDTO;
+  readonly completed: boolean;
+  readonly last_is_correct: boolean | null;
+  readonly saved_fsrs_unit_id: string | null;
+  readonly practice_completed: boolean;
+  readonly practice_sentence: string;
+}
+
+export interface MusicTrackWithExcerptsDTO {
+  readonly track_id: string;
+  readonly video_id: string;
+  readonly title: string;
+  readonly artist: string;
+  readonly channel_title: string;
+  readonly thumbnail_url: string;
+  readonly duration_seconds: number;
+  readonly embeddable: boolean;
+  readonly cefr_band: string;
+  readonly source: MusicTrackSource;
+  readonly excerpts: readonly MusicExcerptViewDTO[];
+}
+
+export interface MusicCatalogResponse {
+  readonly tracks: readonly MusicTrackWithExcerptsDTO[];
+  readonly youtube_api_configured: boolean;
+  readonly cefr_band: string;
+  readonly tab_mode_active: boolean;
+  readonly tab_recommended_excerpt_cap: number | null;
+  readonly tab_break_interval: number | null;
+  readonly gamification: GamificationSnapshot;
+}
+
+export interface MusicSearchRequest {
+  readonly query: string;
+  readonly max_results?: number;
+}
+
+export interface MusicSearchCandidateDTO {
+  readonly video_id: string;
+  readonly title: string;
+  readonly channel_title: string;
+  readonly thumbnail_url: string;
+  readonly duration_seconds: number;
+  readonly embeddable: boolean;
+  readonly lrclib_synced_available: boolean;
+  readonly inferred_artist: string;
+  readonly inferred_track_title: string;
+}
+
+export interface MusicSearchResponse {
+  readonly youtube_api_configured: boolean;
+  readonly candidates: readonly MusicSearchCandidateDTO[];
+}
+
+export interface MusicCurateRequest {
+  readonly video_id_or_url: string;
+  readonly track_title?: string | null;
+  readonly artist_name?: string | null;
+  readonly raw_lrc_text?: string | null;
+  readonly audio_offset_sec?: number;
+  readonly target_cefr_band?: string | null;
+}
+
+export interface MusicCurateResponse {
+  readonly track: MusicTrackWithExcerptsDTO;
+  readonly lrc_source: "manual" | "lrclib" | "existing_track";
+  readonly newly_generated_count: number;
+}
+
+export interface MusicAttemptRequest {
+  readonly selected_index: number;
+  readonly replays_count?: number;
+  readonly save_to_fsrs?: boolean;
+}
+
+export interface MusicAttemptResponse {
+  readonly excerpt_id: string;
+  readonly is_correct: boolean;
+  readonly selected_index: number;
+  readonly correct_index: number;
+  readonly context_clue: string;
+  readonly form_note: string;
+  readonly spoken_to_standard: readonly SpokenToStandardDTO[];
+  readonly xp_awarded: number;
+  readonly fsrs_unit_id: string | null;
+  readonly fsrs_skipped_reason: string | null;
+  readonly gamification: GamificationSnapshot;
+}
+
+export interface MusicPracticeRequest {
+  readonly mode: "written" | "shadowing";
+  readonly sentence?: string;
+}
+
+export interface MusicPracticeResponse {
+  readonly excerpt_id: string;
+  readonly accepted: boolean;
+  readonly feedback_pt: string;
+  readonly xp_awarded: number;
+  readonly fsrs_unit_id: string | null;
   readonly gamification: GamificationSnapshot;
 }

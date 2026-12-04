@@ -43,3 +43,23 @@ export function clearSessionBootstrapCache(sessionId: string): void {
     // Ignore storage exceptions.
   }
 }
+
+export function clearAllSessionBootstrapCache(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  try {
+    const keysToRemove: string[] = [];
+    for (let index = 0; index < window.sessionStorage.length; index += 1) {
+      const key = window.sessionStorage.key(index);
+      if (key !== null && key.startsWith(STORAGE_PREFIX)) {
+        keysToRemove.push(key);
+      }
+    }
+    for (const key of keysToRemove) {
+      window.sessionStorage.removeItem(key);
+    }
+  } catch {
+    // Ignore storage exceptions.
+  }
+}

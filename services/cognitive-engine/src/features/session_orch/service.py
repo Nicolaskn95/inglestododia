@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Literal, cast
 from uuid import UUID, uuid4
 
@@ -12,10 +13,18 @@ from fsrs import Rating
 
 from core.clock import ClockPort
 from core.embeddings import EmbeddingPort
-from core.exceptions import InvalidStateTransitionError, ResourceNotFoundError
-from core.gemini_client import GeminiDetectedErrorItem, GeminiPort
+from core.exceptions import (
+    CognitiveEngineError,
+    InvalidStateTransitionError,
+    ResourceNotFoundError,
+)
+from core.gemini_client import GeminiDetectedErrorItem, GeminiPort, TabPromptContext
+from features.auth.schemas import CognitiveProfile
 from features.feedback_loop.hint_guard import (
     assert_no_target_leak_in_payload,
+    build_tab_feedback_note_pt,
+    build_word_bank_cues,
+    filter_safe_word_bank_cues,
     normalize_text,
     tokenize_normalized,
 )
@@ -73,6 +82,7 @@ from features.session_orch.gamification import (
     XP_WARMUP_HARD,
     apply_consistency_xp,
     build_gamification_snapshot,
+    local_date_str,
 )
 from features.session_orch.schemas import (
     CompleteSessionRequest,
@@ -101,6 +111,13 @@ from features.session_orch.schemas import (
     WarmupSubmitRequest,
     WordCountTarget,
 )
+from features.session_orch.tab_adaptation import (
+    TAB_COMPASSIONATE_GRACE_DAYS,
+    EnergyMoodState,
+    build_tab_feedback_scaffolds,
+    build_tab_prompt_context,
+    build_tab_session_adaptation,
+)
 from features.session_orch.time_allocator import allocate_session_time
 from features.session_orch.topic_curator import (
     curate_session_topic,
@@ -114,8 +131,10 @@ CuratedCategory = Literal[
     "opinion_debates",
     "real_world_scenarios",
 ]
+DispatchedErrorPair = tuple[Stage1PromptResponse | Stage2RecastResponse, SalienceLevel]
 
 _WORD_COUNT_TARGETS: dict[int, tuple[int, int]] = {
+    5: (45, 70),
     10: (100, 130),
     15: (130, 170),
     20: (160, 210),
@@ -123,6 +142,7 @@ _WORD_COUNT_TARGETS: dict[int, tuple[int, int]] = {
 }
 
 _TURN_DURATION_TARGETS: dict[int, tuple[int, int]] = {
+    5: (20, 45),
     10: (30, 60),
     15: (45, 60),
     20: (45, 90),
@@ -130,6 +150,7 @@ _TURN_DURATION_TARGETS: dict[int, tuple[int, int]] = {
 }
 
 _XP_ESTIMATES: dict[int, int] = {
+    5: 20,
     10: 30,
     15: 45,
     20: 60,
@@ -260,6 +281,35 @@ def _warmup_structural_tag(unit: LearningUnitDocument) -> str:
     return "[active_chunk]"
 
 
+def _resolve_cognitive_profile(
+    profile: Mapping[str, object] | None,
+    requested: CognitiveProfile | None,
+) -> CognitiveProfile:
+    if requested is not None and requested != "standard":
+        return requested
+    if profile is not None:
+        raw_profile = profile.get("cognitive_profile")
+        if raw_profile in ("standard", "tab_support"):
+            return cast(CognitiveProfile, raw_profile)
+    return requested or "standard"
+
+
+def _streak_grace_days(cognitive_profile: CognitiveProfile) -> int:
+    return TAB_COMPASSIONATE_GRACE_DAYS if cognitive_profile == "tab_support" else 0
+
+
+def _parse_session_created_at(raw_created: object) -> datetime | None:
+    if isinstance(raw_created, datetime):
+        return raw_created.replace(tzinfo=UTC) if raw_created.tzinfo is None else raw_created
+    if isinstance(raw_created, str) and raw_created.strip():
+        try:
+            parsed = datetime.fromisoformat(raw_created.strip())
+            return parsed.replace(tzinfo=UTC) if parsed.tzinfo is None else parsed
+        except ValueError:
+            return None
+    return None
+
+
 class SessionOrchestrationService:
     """Coordinates home dashboard, 20/60/20 session bootstrap, warmup, production, and TTS."""
 
@@ -301,16 +351,74 @@ class SessionOrchestrationService:
             scheduler=fsrs_scheduler,
         )
 
+    async def _count_sessions_on_local_date(
+        self,
+        *,
+        user_id: UUID,
+        now_utc: datetime,
+        user_timezone: str,
+    ) -> int:
+        today_local = local_date_str(now_utc, user_timezone)
+        recent_sessions = await self._repository.list_recent_sessions(user_id=user_id, limit=50)
+        count = 0
+        for sess in recent_sessions:
+            created_dt = _parse_session_created_at(sess.get("created_at"))
+            if created_dt is not None and local_date_str(created_dt, user_timezone) == today_local:
+                count += 1
+        return count
+
+    async def _dispatch_session_feedback(
+        self,
+        *,
+        session_doc: SessionDocument,
+        user_id: UUID,
+        error_node_id: UUID,
+        error_category: ErrorCategory,
+        modality: Literal["speaking", "writing"],
+    ) -> Stage1PromptResponse | Stage2RecastResponse:
+        if session_doc.cognitive_profile != "tab_support":
+            return await self._feedback_state_machine.dispatch_stage1_prompt(
+                user_id=user_id,
+                error_node_id=error_node_id,
+                modality=modality,
+            )
+        session_cefr = (
+            session_doc.tab_adaptations.cefr_band
+            if session_doc.tab_adaptations is not None
+            else session_doc.production_scenario.cefr_target
+        )
+        allow_gentle_recast, supportive_note_pt, word_bank_cues = build_tab_feedback_scaffolds(
+            error_category=error_category,
+            energy_mood_state=session_doc.energy_mood_state,
+            cefr_band=session_cefr,
+        )
+        tab_context = build_tab_prompt_context(session_doc.tab_adaptations) or TabPromptContext(
+            enabled=True,
+            energy_mood_state=session_doc.energy_mood_state,
+        )
+        return await self._feedback_state_machine.dispatch_stage1_prompt(
+            user_id=user_id,
+            error_node_id=error_node_id,
+            modality=modality,
+            allow_gentle_recast=allow_gentle_recast,
+            supportive_note_pt=supportive_note_pt,
+            word_bank_cues=word_bank_cues,
+            tab_context=tab_context,
+        )
+
     async def get_home_dashboard(
         self,
         *,
         user_id: UUID,
         default_cefr_band: str,
         default_timezone: str,
+        cognitive_profile: CognitiveProfile | None = None,
     ) -> HomeDashboardResponse:
         """Assemble cognitive memory progress, due warmup count, streak, and daily topic preview."""
         now_utc = self._clock.now_utc()
         profile = await self._repository.get_user_profile(user_id)
+        resolved_profile = _resolve_cognitive_profile(profile, cognitive_profile)
+        grace_days = _streak_grace_days(resolved_profile)
         cefr_band = (
             str(profile["cefr_band"])
             if profile and isinstance(profile.get("cefr_band"), str)
@@ -327,6 +435,7 @@ class SessionOrchestrationService:
             raw_gamification,
             now_utc=now_utc,
             user_timezone=user_timezone,
+            streak_grace_days=grace_days,
         )
 
         all_units = await self._repository.list_learning_units(user_id)
@@ -374,6 +483,24 @@ class SessionOrchestrationService:
         )
         matched_due_targets = min(3, active_error_nodes)
 
+        if resolved_profile == "tab_support":
+            sessions_today = await self._count_sessions_on_local_date(
+                user_id=user_id,
+                now_utc=now_utc,
+                user_timezone=user_timezone,
+            )
+            tab_adaptations, _ = build_tab_session_adaptation(
+                energy_mood_state="stable",
+                duration_minutes=15,
+                sessions_today=sessions_today,
+                session_track=SessionTrack.CURATED_TOPICS.value,
+                cefr_band=cefr_band,
+            )
+            available_durations: list[Literal[5, 10, 15, 20, 30]] = [5, 10, 15, 20, 30]
+        else:
+            tab_adaptations = None
+            available_durations = [10, 15, 20, 30]
+
         return HomeDashboardResponse(
             user_id=user_id,
             cefr_band=cefr_band,
@@ -408,6 +535,9 @@ class SessionOrchestrationService:
             recommended_track=SessionTrack.CURATED_TOPICS,
             recommended_modality=Modality.SPEAKING,
             today_curated_topic_preview=preview_topic.title,
+            available_durations=available_durations,
+            cognitive_profile=resolved_profile,
+            tab_adaptations=tab_adaptations,
         )
 
     async def create_session(
@@ -417,10 +547,14 @@ class SessionOrchestrationService:
         request: CreateSessionRequest,
         default_cefr_band: str,
         default_timezone: str,
+        cognitive_profile: CognitiveProfile | None = None,
     ) -> SessionBootstrapResponse:
         """Bootstrap a complete 20/60/20 session with FSRS warmup and calibrated i+1 scenario."""
         now_utc = self._clock.now_utc()
         profile = await self._repository.get_user_profile(user_id)
+        resolved_profile = _resolve_cognitive_profile(profile, cognitive_profile)
+        is_tab = resolved_profile == "tab_support"
+        grace_days = _streak_grace_days(resolved_profile)
         cefr_band = (
             str(profile["cefr_band"])
             if profile and isinstance(profile.get("cefr_band"), str)
@@ -432,7 +566,23 @@ class SessionOrchestrationService:
             else default_timezone
         )
 
-        time_allocation = allocate_session_time(request.duration_minutes)
+        if request.duration_minutes == 5 and not is_tab:
+            raise CognitiveEngineError(
+                "5-minute micro-sessions are only available with cognitive_profile='tab_support'.",
+                code="MICRO_DURATION_REQUIRES_TAB_SUPPORT",
+                details={
+                    "duration_minutes": request.duration_minutes,
+                    "cognitive_profile": resolved_profile,
+                },
+            )
+
+        time_allocation = allocate_session_time(
+            request.duration_minutes,
+            allow_micro_duration=is_tab,
+        )
+        resolved_energy_mood: EnergyMoodState = (
+            (request.energy_mood_state or "stable") if is_tab else "stable"
+        )
 
         recent_summaries = await self._repository.list_recent_episodic_summaries(
             user_id=user_id,
@@ -497,28 +647,62 @@ class SessionOrchestrationService:
             for unit, retrievability in due_pairs
         ]
 
+        if is_tab:
+            sessions_today = await self._count_sessions_on_local_date(
+                user_id=user_id,
+                now_utc=now_utc,
+                user_timezone=user_timezone,
+            )
+            tab_adaptations, active_target_items = build_tab_session_adaptation(
+                energy_mood_state=resolved_energy_mood,
+                duration_minutes=request.duration_minutes,
+                sessions_today=sessions_today,
+                session_track=request.session_track.value,
+                cefr_band=cefr_band,
+                consolidated_items=context_bundle.consolidated_items,
+                target_items=context_bundle.target_items,
+            )
+            tab_context = build_tab_prompt_context(tab_adaptations)
+        else:
+            tab_adaptations = None
+            active_target_items = list(context_bundle.target_items)
+            tab_context = None
+
         consolidated_texts = [
             item.unit.canonical_text for item in context_bundle.consolidated_items
         ]
         target_texts = [
-            item.unit.abstract_rule or item.unit.canonical_text
-            for item in context_bundle.target_items
+            item.unit.abstract_rule or item.unit.canonical_text for item in active_target_items
         ]
         episodic_notes = [
             summary.embedding_text for summary in context_bundle.recent_episodic_summaries[:2]
         ]
 
-        generated = await self._gemini_client.generate_production_scenario(
-            session_mode=request.session_mode.value,
-            session_track=request.session_track.value,
-            modality=request.modality.value,
-            topic_title=curated.title,
-            topic_description=curated.description,
-            cefr_band=cefr_band,
-            consolidated_items=consolidated_texts,
-            target_items=target_texts,
-            episodic_notes=episodic_notes,
-        )
+        if tab_context is not None:
+            generated = await self._gemini_client.generate_production_scenario(
+                session_mode=request.session_mode.value,
+                session_track=request.session_track.value,
+                modality=request.modality.value,
+                topic_title=curated.title,
+                topic_description=curated.description,
+                cefr_band=cefr_band,
+                consolidated_items=consolidated_texts,
+                target_items=target_texts,
+                episodic_notes=episodic_notes,
+                tab_context=tab_context,
+            )
+        else:
+            generated = await self._gemini_client.generate_production_scenario(
+                session_mode=request.session_mode.value,
+                session_track=request.session_track.value,
+                modality=request.modality.value,
+                topic_title=curated.title,
+                topic_description=curated.description,
+                cefr_band=cefr_band,
+                consolidated_items=consolidated_texts,
+                target_items=target_texts,
+                episodic_notes=episodic_notes,
+            )
 
         session_id = uuid4()
         noticing_batch = self._noticing_engine.extract_default_noticing_spans(
@@ -539,12 +723,25 @@ class SessionOrchestrationService:
             )
 
         total_i_plus_1_count = max(
-            len(context_bundle.consolidated_items) + len(context_bundle.target_items),
+            len(context_bundle.consolidated_items) + len(active_target_items),
             1,
         )
-        target_ratio = round(len(context_bundle.target_items) / total_i_plus_1_count, 4)
+        target_ratio = round(len(active_target_items) / total_i_plus_1_count, 4)
         is_downshift = context_bundle.calibration_mode == "downshift"
         min_w, max_w = _WORD_COUNT_TARGETS[request.duration_minutes]
+        if is_tab:
+            cefr_scale = (
+                0.45 if cefr_band.upper() == "A1" else 0.70 if cefr_band.upper() == "A2" else 1.0
+            )
+            mood_scale = (
+                0.70
+                if resolved_energy_mood == "low_energy" and request.duration_minutes > 5
+                else 1.0
+            )
+            combined_scale = min(cefr_scale, mood_scale)
+            if combined_scale < 1.0:
+                min_w = max(20, round(min_w * combined_scale))
+                max_w = max(40, round(max_w * combined_scale))
         min_s, max_s = _TURN_DURATION_TARGETS[request.duration_minutes]
 
         production_scenario = ProductionScenarioDTO(
@@ -560,7 +757,7 @@ class SessionOrchestrationService:
             noticing_annotations=noticing_batch,
             calibration_mode=context_bundle.calibration_mode,
             consolidated_count=len(context_bundle.consolidated_items),
-            target_count=len(context_bundle.target_items),
+            target_count=len(active_target_items),
             consolidated_ratio_pct=90 if is_downshift else 85,
             target_ratio_pct=10 if is_downshift else 15,
             i_plus_1_target_ratio=target_ratio,
@@ -575,7 +772,7 @@ class SessionOrchestrationService:
                     ),
                     salience_level=item.unit.salience_level.value,
                 )
-                for item in context_bundle.target_items
+                for item in active_target_items
             ],
             word_count_target=(
                 WordCountTarget(min_words=min_w, max_words=max_w)
@@ -594,12 +791,14 @@ class SessionOrchestrationService:
             raw_gamification,
             now_utc=now_utc,
             user_timezone=user_timezone,
+            streak_grace_days=grace_days,
         )
         updated_gamification = apply_consistency_xp(
             current_gamification,
             xp_delta=XP_SESSION_START,
             now_utc=now_utc,
             user_timezone=user_timezone,
+            streak_grace_days=grace_days,
         )
         await self._repository.upsert_gamification(
             user_id,
@@ -625,6 +824,9 @@ class SessionOrchestrationService:
             production_scenario=production_scenario,
             watchlist_error_ids=watchlist_ids,
             gamification=updated_gamification,
+            cognitive_profile=resolved_profile,
+            energy_mood_state=resolved_energy_mood,
+            tab_adaptations=tab_adaptations,
             created_at=now_utc,
             updated_at=now_utc,
         )
@@ -644,7 +846,7 @@ class SessionOrchestrationService:
             unit = await self._repository.get_learning_unit(user_id=user_id, unit_id=err_id)
             if unit is None:
                 continue
-            projected = self._project_unit_to_feedback_turn(unit)
+            projected = self._project_unit_to_feedback_turn(unit, session_doc=session_doc)
             if projected is not None:
                 hydrated_feedback.append(projected)
         return session_doc.to_bootstrap_response(pending_error_nodes=hydrated_feedback)
@@ -652,14 +854,39 @@ class SessionOrchestrationService:
     @staticmethod
     def _project_unit_to_feedback_turn(
         unit: LearningUnitDocument,
+        *,
+        session_doc: SessionDocument | None = None,
     ) -> FeedbackTurnResponse | None:
         state = unit.feedback_state or FeedbackState.DETECTED
-        cat_value = (
-            unit.error_category.value
-            if unit.error_category is not None
-            else ErrorCategory.VERB_TENSE.value
+        cat_enum = unit.error_category or ErrorCategory.VERB_TENSE
+        cat_value = cat_enum.value
+        is_tab = session_doc is not None and session_doc.cognitive_profile == "tab_support"
+        cefr_band = (
+            session_doc.tab_adaptations.cefr_band
+            if session_doc and session_doc.tab_adaptations is not None
+            else (session_doc.production_scenario.cefr_target if session_doc else unit.cefr_band)
         )
+        mood_state = session_doc.energy_mood_state if session_doc else "stable"
+
         if state == FeedbackState.PROMPTED_ATTEMPT_1 and unit.attempt_count == 1:
+            stage1_cues = (
+                filter_safe_word_bank_cues(
+                    build_word_bank_cues(cat_enum, cefr_band=cefr_band),
+                    unit.original_span,
+                    unit.target_correction,
+                )
+                if is_tab
+                else []
+            )
+            stage1_note = (
+                build_tab_feedback_note_pt(
+                    energy_mood_state=mood_state,
+                    cefr_band=cefr_band,
+                    stage="stage_1_prompt",
+                )
+                if is_tab
+                else None
+            )
             response = Stage1PromptResponse(
                 error_node_id=unit.unit_id,
                 original_span=unit.original_span,
@@ -669,10 +896,23 @@ class SessionOrchestrationService:
                     unit.last_hint_prompt
                     or "Check the highlighted structure and try reformulating it in your own words."
                 ),
+                supportive_note_pt=stage1_note,
+                word_bank_cues=stage1_cues,
             )
             assert_no_target_leak_in_payload(1, response.model_dump())
             return response
         if state == FeedbackState.RECAST_SHOWN and unit.attempt_count >= 2:
+            stage2_cues = build_word_bank_cues(cat_enum, cefr_band=cefr_band) if is_tab else []
+            stage2_note = (
+                build_tab_feedback_note_pt(
+                    energy_mood_state=mood_state,
+                    cefr_band=cefr_band,
+                    stage="stage_2_recast",
+                    is_retry=unit.attempt_count > 2,
+                )
+                if is_tab
+                else None
+            )
             return Stage2RecastResponse(
                 error_node_id=unit.unit_id,
                 attempt_count=unit.attempt_count,
@@ -684,6 +924,8 @@ class SessionOrchestrationService:
                     or f"Use '{unit.target_correction}' to express this naturally."
                 )[:220],
                 requires_original_sentence=True,
+                supportive_note_pt=stage2_note,
+                word_bank_cues=stage2_cues,
             )
         if state in {FeedbackState.REFORMULATION_VERIFIED, FeedbackState.RESOLVED}:
             return ReformulationVerifiedResponse(
@@ -777,12 +1019,15 @@ class SessionOrchestrationService:
         user_timezone = await self._resolve_user_timezone(user_id, default_timezone)
         is_correct = await self._evaluate_warmup_submission(unit, request.submission_text)
         warmup_total_count = len(session_doc.warmup_items)
+        grace_days = _streak_grace_days(session_doc.cognitive_profile)
+        ignore_latency = session_doc.cognitive_profile == "tab_support"
 
         raw_gamification = await self._repository.get_gamification(user_id)
         current_gamification = build_gamification_snapshot(
             raw_gamification,
             now_utc=now_utc,
             user_timezone=user_timezone,
+            streak_grace_days=grace_days,
         )
 
         if is_correct:
@@ -798,6 +1043,7 @@ class SessionOrchestrationService:
                 response_latency_ms=request.response_latency_ms,
                 hesitation_ratio=request.hesitation_ratio,
                 edit_backtrack_count=request.edit_backtrack_count,
+                ignore_latency_penalties=ignore_latency,
             )
             computed_rating = compute_fsrs_rating(signals)
             if computed_rating == Rating.Easy:
@@ -849,6 +1095,7 @@ class SessionOrchestrationService:
                 xp_delta=xp_awarded,
                 now_utc=now_utc,
                 user_timezone=user_timezone,
+                streak_grace_days=grace_days,
             )
             await self._repository.upsert_gamification(
                 user_id,
@@ -899,7 +1146,7 @@ class SessionOrchestrationService:
                 gamification=updated_gamification,
             )
 
-        # Incorrect warmup attempt -> prepare ErrorNode for Stage 1 leak-free prompt
+        # Incorrect warmup attempt -> prepare ErrorNode for Stage 1 (or gentle recast if low_energy)
         if unit.unit_type == UnitType.ERROR_NODE:
             if unit.feedback_state != FeedbackState.DETECTED or unit.attempt_count != 0:
                 reset_unit = unit.model_copy(
@@ -913,6 +1160,7 @@ class SessionOrchestrationService:
                 )
                 await self._repository.update_learning_unit(reset_unit)
             target_error_id = unit.unit_id
+            target_error_category = unit.error_category or ErrorCategory.VERB_TENSE
         else:
             target_frame = unit.syntactic_frame or unit.canonical_text
             raw_emb_text = (
@@ -959,10 +1207,13 @@ class SessionOrchestrationService:
             )
             saved_chunk_err = await self._repository.upsert_learning_unit(chunk_error_node)
             target_error_id = saved_chunk_err.unit_id
+            target_error_category = ErrorCategory.LEXICAL_COLLOCATION
 
-        feedback_turn = await self._feedback_state_machine.dispatch_stage1_prompt(
+        feedback_turn = await self._dispatch_session_feedback(
+            session_doc=session_doc,
             user_id=user_id,
             error_node_id=target_error_id,
+            error_category=target_error_category,
             modality=request.modality.value,
         )
         assert_no_target_leak_in_payload(feedback_turn.attempt_count, feedback_turn.model_dump())
@@ -1007,7 +1258,7 @@ class SessionOrchestrationService:
         self,
         *,
         transcript: str,
-        dispatched_errors: list[tuple[Stage1PromptResponse, SalienceLevel]],
+        dispatched_errors: list[DispatchedErrorPair],
         valid_chunks: list[tuple[str, str]],
     ) -> NoticingAnnotationBatch:
         """Assemble L2-only Noticing spans combining error gaps, reduced forms, and chunks."""
@@ -1117,17 +1368,37 @@ class SessionOrchestrationService:
                     f"-> {watch_unit.target_correction}"
                 )
 
-        analysis = await self._gemini_client.analyze_production(
-            modality=modality.value,
-            session_mode=session_doc.session_mode.value,
-            session_track=session_doc.session_track.value,
-            topic_title=session_doc.production_scenario.topic_title,
-            cefr_band=session_doc.cefr_band,
-            watchlist_errors=watchlist_descriptions,
-            text_input=text_input,
-            audio_bytes=audio_bytes,
-            audio_mime_type=audio_mime_type,
+        tab_context = (
+            build_tab_prompt_context(session_doc.tab_adaptations)
+            or TabPromptContext(enabled=True, energy_mood_state=session_doc.energy_mood_state)
+            if session_doc.cognitive_profile == "tab_support"
+            else None
         )
+        if tab_context is not None:
+            analysis = await self._gemini_client.analyze_production(
+                modality=modality.value,
+                session_mode=session_doc.session_mode.value,
+                session_track=session_doc.session_track.value,
+                topic_title=session_doc.production_scenario.topic_title,
+                cefr_band=session_doc.cefr_band,
+                watchlist_errors=watchlist_descriptions,
+                text_input=text_input,
+                audio_bytes=audio_bytes,
+                audio_mime_type=audio_mime_type,
+                tab_context=tab_context,
+            )
+        else:
+            analysis = await self._gemini_client.analyze_production(
+                modality=modality.value,
+                session_mode=session_doc.session_mode.value,
+                session_track=session_doc.session_track.value,
+                topic_title=session_doc.production_scenario.topic_title,
+                cefr_band=session_doc.cefr_band,
+                watchlist_errors=watchlist_descriptions,
+                text_input=text_input,
+                audio_bytes=audio_bytes,
+                audio_mime_type=audio_mime_type,
+            )
 
         # Raw transcript is strictly segregated outside vector collections.
         await self._repository.save_raw_transcript(
@@ -1196,7 +1467,7 @@ class SessionOrchestrationService:
         )
         selected_candidates = evaluated_candidates[:MAX_ERROR_NODES_PER_SESSION]
 
-        dispatched_errors: list[tuple[Stage1PromptResponse, SalienceLevel]] = []
+        dispatched_errors: list[DispatchedErrorPair] = []
         for candidate in selected_candidates:
             item = candidate.item
             duplicate = await self._repository.find_similar_learning_unit(
@@ -1275,13 +1546,17 @@ class SessionOrchestrationService:
                 )
                 saved_unit = await self._repository.upsert_learning_unit(new_error)
 
-            stage1_resp = await self._feedback_state_machine.dispatch_stage1_prompt(
+            feedback_resp = await self._dispatch_session_feedback(
+                session_doc=session_doc,
                 user_id=user_id,
                 error_node_id=saved_unit.unit_id,
+                error_category=saved_unit.error_category or ErrorCategory.VERB_TENSE,
                 modality=modality.value,
             )
-            assert_no_target_leak_in_payload(stage1_resp.attempt_count, stage1_resp.model_dump())
-            dispatched_errors.append((stage1_resp, saved_unit.salience_level))
+            assert_no_target_leak_in_payload(
+                feedback_resp.attempt_count, feedback_resp.model_dump()
+            )
+            dispatched_errors.append((feedback_resp, saved_unit.salience_level))
 
         valid_chunks: list[tuple[str, str]] = []
         chunk_candidates: list[IngestionCandidateChunk] = list(session_doc.detected_chunks_buffer)
@@ -1342,21 +1617,30 @@ class SessionOrchestrationService:
             if err_resp.error_node_id not in pending_ids:
                 pending_ids.append(err_resp.error_node_id)
 
-        speaking_ready = modality == Modality.SPEAKING and new_active_seconds >= 60.0
-        writing_ready = modality == Modality.WRITING and new_word_count >= 50
+        is_gentle_session = session_doc.cognitive_profile == "tab_support" and (
+            session_doc.time_allocation.duration_minutes == 5
+            or session_doc.energy_mood_state == "low_energy"
+        )
+        min_speak_ready = 20.0 if is_gentle_session else 60.0
+        min_write_ready = 35 if is_gentle_session else 50
+        speaking_ready = modality == Modality.SPEAKING and new_active_seconds >= min_speak_ready
+        writing_ready = modality == Modality.WRITING and new_word_count >= min_write_ready
         ready_for_feedback = bool(pending_ids) or speaking_ready or writing_ready
 
+        grace_days = _streak_grace_days(session_doc.cognitive_profile)
         raw_gamification = await self._repository.get_gamification(user_id)
         current_gamification = build_gamification_snapshot(
             raw_gamification,
             now_utc=now_utc,
             user_timezone=user_timezone,
+            streak_grace_days=grace_days,
         )
         updated_gamification = apply_consistency_xp(
             current_gamification,
             xp_delta=XP_PRODUCTION_TURN,
             now_utc=now_utc,
             user_timezone=user_timezone,
+            streak_grace_days=grace_days,
         )
         await self._repository.upsert_gamification(
             user_id,
@@ -1479,6 +1763,18 @@ class SessionOrchestrationService:
             else 0.0
         )
 
+        is_tab_session = session_doc.cognitive_profile == "tab_support"
+        is_novice_tab = is_tab_session and session_doc.cefr_band.upper() in {"A1", "A2"}
+        is_gentle_tab = is_tab_session and (
+            session_doc.time_allocation.duration_minutes == 5
+            or session_doc.energy_mood_state == "low_energy"
+            or is_novice_tab
+        )
+        tab_daily_cap = (
+            session_doc.tab_adaptations.max_new_units_today
+            if (is_tab_session and session_doc.tab_adaptations is not None)
+            else (4 if is_tab_session else None)
+        )
         end_payload = SessionEndPayload(
             session_id=session_id,
             user_id=user_id,
@@ -1504,6 +1800,11 @@ class SessionOrchestrationService:
                 "word_count": float(session_doc.word_count),
                 "backtrack_count": float(session_doc.recorded_backtracks),
             },
+            max_new_units_per_day=tab_daily_cap,
+            min_speaking_duration_sec=(
+                15.0 if is_novice_tab else (20.0 if is_gentle_tab else None)
+            ),
+            min_writing_word_count=20 if is_novice_tab else (35 if is_gentle_tab else None),
         )
         ingestion_report = await self._ingestion_pipeline.ingest_session(end_payload)
         final_status: Literal["completed", "abandoned"] = (
@@ -1551,17 +1852,20 @@ class SessionOrchestrationService:
         if final_status == "completed":
             completion_xp_delta += XP_SESSION_COMPLETE
 
+        grace_days = _streak_grace_days(session_doc.cognitive_profile)
         raw_gamification = await self._repository.get_gamification(user_id)
         current_gamification = build_gamification_snapshot(
             raw_gamification,
             now_utc=now_utc,
             user_timezone=user_timezone,
+            streak_grace_days=grace_days,
         )
         updated_gamification = apply_consistency_xp(
             current_gamification,
             xp_delta=completion_xp_delta,
             now_utc=now_utc,
             user_timezone=user_timezone,
+            streak_grace_days=grace_days,
         )
         if completion_xp_delta > 0:
             await self._repository.upsert_gamification(

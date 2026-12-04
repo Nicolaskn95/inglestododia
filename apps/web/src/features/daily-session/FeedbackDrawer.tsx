@@ -4,6 +4,7 @@ import { useCallback, useRef, useState, type KeyboardEvent } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  HeartHandshake,
   Lightbulb,
   Mic,
   Send,
@@ -95,6 +96,7 @@ export function FeedbackDrawer({
       if (isReformulationVerifiedResponse(item)) {
         return;
       }
+      const wasStage1 = isStage1PromptResponse(item);
       const errorNodeId = item.error_node_id;
       const draft = (drafts[errorNodeId] ?? "").trim();
       if (!draft) {
@@ -124,15 +126,18 @@ export function FeedbackDrawer({
 
         onItemUpdated(updated);
         if (isStage2RecastResponse(updated)) {
-          // Clear draft so learner writes a genuinely fresh original sentence in Stage 2
-          setDrafts((prev) => ({ ...prev, [errorNodeId]: "" }));
+          if (wasStage1) {
+            // Clear Stage 1 draft only when entering Stage 2 so retries preserve learner text
+            setDrafts((prev) => ({ ...prev, [errorNodeId]: "" }));
+          }
           shownAtByIdRef.current[errorNodeId] = Date.now();
           firstKeyLatencyByIdRef.current[errorNodeId] = null;
           backtrackCountByIdRef.current[errorNodeId] = 0;
-          if (updated.attempt_count > 2) {
+          if (!wasStage1 || updated.attempt_count > 2) {
             setErrorsById((prev) => ({
               ...prev,
               [errorNodeId]:
+                updated.feedback_note?.trim() ||
                 "A frase ainda ficou muito próxima do exemplo corrigido ou não aplicou a estrutura. Crie uma frase original inédita (>= 5 palavras).",
             }));
           }
@@ -157,6 +162,7 @@ export function FeedbackDrawer({
       if (isReformulationVerifiedResponse(item)) {
         return;
       }
+      const wasStage1 = isStage1PromptResponse(item);
       const errorNodeId = item.error_node_id;
       const file = audioFiles[errorNodeId];
       if (!file) {
@@ -175,6 +181,14 @@ export function FeedbackDrawer({
         const updated = await client.submitFeedbackAudioAttempt(errorNodeId, formData);
         onItemUpdated(updated);
         setAudioFiles((prev) => ({ ...prev, [errorNodeId]: null }));
+        if (isStage2RecastResponse(updated) && (!wasStage1 || updated.attempt_count > 2)) {
+          setErrorsById((prev) => ({
+            ...prev,
+            [errorNodeId]:
+              updated.feedback_note?.trim() ||
+              "A frase falada ainda ficou muito próxima do exemplo corrigido ou não aplicou a estrutura. Tente outra frase original (>= 5 palavras).",
+          }));
+        }
       } catch (error: unknown) {
         const message =
           error instanceof ApiClientError
@@ -333,6 +347,54 @@ export function FeedbackDrawer({
                   <p className="text-xs leading-relaxed text-ink-secondary">
                     {item.contrastive_explanation}
                   </p>
+                </div>
+              )}
+
+              {item.supportive_note_pt && (
+                <div
+                  data-testid={`feedback-supportive-note-${nodeId}`}
+                  className="flex items-start gap-2 rounded-xl border border-brand-emerald/40 bg-brand-emerald-soft/55 px-3.5 py-2.5 text-xs font-semibold text-[#2B6B00]"
+                >
+                  <HeartHandshake
+                    className="mt-0.5 h-4 w-4 shrink-0 text-brand-emerald"
+                    aria-hidden="true"
+                  />
+                  <span>{item.supportive_note_pt}</span>
+                </div>
+              )}
+
+              {item.word_bank_cues && item.word_bank_cues.length > 0 && (
+                <div
+                  data-testid={`feedback-word-bank-${nodeId}`}
+                  className="space-y-1.5 rounded-xl border border-brand-cobalt/30 bg-brand-cobalt-soft/45 p-3"
+                >
+                  <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#0369A1]">
+                    Inícios de frase de apoio (clique para inserir no campo)
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {item.word_bank_cues.map((cue, idx) => (
+                      <button
+                        key={`${cue}-${idx}`}
+                        type="button"
+                        disabled={isBusy}
+                        data-testid={`feedback-word-cue-${nodeId}-${idx}`}
+                        onClick={() => {
+                          const currentDraft = drafts[nodeId] ?? "";
+                          const nextDraft =
+                            currentDraft.trim().length === 0
+                              ? `${cue} `
+                              : /\s$/.test(currentDraft)
+                                ? `${currentDraft}${cue} `
+                                : `${currentDraft} ${cue} `;
+                          setDrafts((prev) => ({ ...prev, [nodeId]: nextDraft }));
+                          setErrorsById((prev) => ({ ...prev, [nodeId]: "" }));
+                        }}
+                        className="rounded-lg border border-brand-cobalt/40 bg-white px-2.5 py-1 text-xs font-bold text-[#0369A1] transition-colors hover:bg-brand-cobalt-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cobalt disabled:opacity-50"
+                      >
+                        {cue}
+                      </button>
+                    ))}
+                  </div>
                 </div>
               )}
 

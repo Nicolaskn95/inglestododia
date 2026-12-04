@@ -10,7 +10,9 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from core.config import Settings, get_settings
 from core.dependencies import get_feedback_state_machine, get_gemini_client
-from core.gemini_client import GeminiPort
+from core.gemini_client import GeminiPort, TabPromptContext
+from features.auth.dependencies import require_onboarded_user
+from features.auth.schemas import UserDocument
 from features.feedback_loop.schemas import (
     FeedbackTurnResponse,
     Stage1PromptResponse,
@@ -30,13 +32,17 @@ router = APIRouter(prefix="/api/v1/feedback", tags=["feedback-loop"])
 )
 async def dispatch_stage1_prompt_endpoint(
     error_node_id: UUID,
+    current_user: UserDocument = Depends(require_onboarded_user),
     state_machine: FeedbackStateMachine = Depends(get_feedback_state_machine),
-    settings: Settings = Depends(get_settings),
 ) -> Stage1PromptResponse:
     """Transition detected -> prompted_attempt_1 without exposing target_correction."""
+    tab_context = (
+        TabPromptContext(enabled=True) if current_user.cognitive_profile == "tab_support" else None
+    )
     return await state_machine.dispatch_stage1_prompt(
-        user_id=settings.default_user_id,
+        user_id=current_user.user_id,
         error_node_id=error_node_id,
+        tab_context=tab_context,
     )
 
 
@@ -48,6 +54,7 @@ async def dispatch_stage1_prompt_endpoint(
 async def submit_feedback_attempt_endpoint(
     error_node_id: UUID,
     request: Request,
+    current_user: UserDocument = Depends(require_onboarded_user),
     state_machine: FeedbackStateMachine = Depends(get_feedback_state_machine),
     gemini_client: GeminiPort = Depends(get_gemini_client),
     settings: Settings = Depends(get_settings),
@@ -85,7 +92,7 @@ async def submit_feedback_attempt_endpoint(
             session_mode="daily_learning",
             session_track="curated_topics",
             topic_title="Corrective Feedback Self-Repair",
-            cefr_band=settings.default_cefr_band,
+            cefr_band=current_user.cefr_band or settings.default_cefr_band,
             watchlist_errors=[],
             audio_bytes=audio_bytes,
             audio_mime_type=audio_field.content_type or "audio/webm",
@@ -114,8 +121,11 @@ async def submit_feedback_attempt_endpoint(
             ) from exc
 
     return await state_machine.submit_attempt(
-        user_id=settings.default_user_id,
+        user_id=current_user.user_id,
         error_node_id=error_node_id,
         request=payload,
-        user_timezone=settings.default_timezone,
+        user_timezone=current_user.timezone,
+        ignore_latency_penalties=(
+            True if current_user.cognitive_profile == "tab_support" else None
+        ),
     )

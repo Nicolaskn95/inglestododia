@@ -28,6 +28,7 @@ import {
   ApiClientError,
   createApiClient,
   type ApiClientPort,
+  type ApiErrorKind,
 } from "@/shared/api/client";
 import {
   isReformulationVerifiedResponse,
@@ -59,6 +60,7 @@ import {
   XpCounterPill,
 } from "@/shared/ui";
 import { SpeakingStudio } from "@/features/speaking-studio/SpeakingStudio";
+import { MindfulnessAnchorCard } from "@/features/tab-support";
 import { WritingEditorSurface } from "@/features/writing-editor/WritingEditorSurface";
 import { DailyDiagnosticSummary } from "./DailyDiagnosticSummary";
 import { FeedbackDrawer } from "./FeedbackDrawer";
@@ -126,6 +128,8 @@ export function SessionShell({
   apiClient,
 }: SessionShellProps) {
   const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
   const client = useMemo(() => apiClient ?? createApiClient(), [apiClient]);
 
   const [session, setSession] = useState<SessionBootstrapResponse | null>(
@@ -135,7 +139,7 @@ export function SessionShell({
     initialSession ? "ready" : "loading",
   );
   const [errorInfo, setErrorInfo] = useState<{
-    readonly kind: "not_found" | "validation" | "network" | "server";
+    readonly kind: ApiErrorKind;
     readonly message: string;
   } | null>(null);
 
@@ -148,6 +152,9 @@ export function SessionShell({
       : 0,
   );
   const [isTimerPaused, setIsTimerPaused] = useState<boolean>(false);
+  const [sessionElapsedSeconds, setSessionElapsedSeconds] = useState<number>(0);
+  const [mindfulnessDismissed, setMindfulnessDismissed] = useState<boolean>(false);
+  const [breakCheckpointDismissed, setBreakCheckpointDismissed] = useState<boolean>(false);
 
   // Block 1 Active Recall Warmup interaction state (ZERO passive translation / multiple choice)
   const [warmupIndex, setWarmupIndex] = useState<number>(0);
@@ -244,6 +251,10 @@ export function SessionShell({
           return;
         }
         if (error instanceof ApiClientError) {
+          if (error.kind === "forbidden") {
+            routerRef.current.replace("/onboarding");
+            return;
+          }
           if (error.kind === "not_found" || error.kind === "validation") {
             clearSessionBootstrapCache(sessionId);
             setSession(null);
@@ -282,16 +293,17 @@ export function SessionShell({
     return () => controller.abort();
   }, [initialSession, loadSession]);
 
-  // Live block countdown timer
+  // Live block countdown timer & break checkpoint tracker
   useEffect(() => {
-    if (loadState !== "ready" || isTimerPaused || remainingSeconds <= 0) {
+    if (loadState !== "ready" || isTimerPaused || diagnosticSummary !== null) {
       return;
     }
     const timer = window.setInterval(() => {
       setRemainingSeconds((prev) => Math.max(0, prev - 1));
+      setSessionElapsedSeconds((prev) => prev + 1);
     }, 1000);
     return () => window.clearInterval(timer);
-  }, [isTimerPaused, loadState, remainingSeconds]);
+  }, [diagnosticSummary, isTimerPaused, loadState]);
 
   const switchBlock = useCallback(
     (nextBlock: SessionBlockId) => {
@@ -556,6 +568,17 @@ export function SessionShell({
     );
   }
 
+  const tabAdaptation = session.tab_adaptations ?? null;
+  const isTabEnabled = Boolean(tabAdaptation?.enabled);
+  const showBreakCheckpoint =
+    isTabEnabled &&
+    typeof tabAdaptation?.break_checkpoint_after_sec === "number" &&
+    tabAdaptation.break_checkpoint_after_sec > 0 &&
+    session.time_allocation.duration_minutes >= 20 &&
+    sessionElapsedSeconds >= tabAdaptation.break_checkpoint_after_sec &&
+    !breakCheckpointDismissed &&
+    diagnosticSummary === null;
+
   const warmupItems = session.warmup_items;
   const currentWarmupItem: WarmupItemDTO | undefined = warmupItems[warmupIndex];
   const currentWarmupDraft = currentWarmupItem
@@ -694,6 +717,9 @@ export function SessionShell({
             activeBlockProgressPct={activeBlockProgressPct}
             remainingSeconds={remainingSeconds}
             isTimerPaused={isTimerPaused}
+            calmProgressMode={Boolean(
+              isTabEnabled && tabAdaptation?.hide_countdown_timer,
+            )}
             onToggleTimer={() => setIsTimerPaused((prev) => !prev)}
             onExit={handleExit}
           />
@@ -708,6 +734,47 @@ export function SessionShell({
           />
         ) : (
           <>
+            {showBreakCheckpoint && (
+              <Card
+                accent="emerald"
+                data-testid="tab-break-checkpoint-card"
+                className="animate-pop-in"
+              >
+                <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
+                  <div className="space-y-1">
+                    <p className="font-display text-sm font-extrabold text-[#2B6B00]">
+                      Convite para uma pausa breve (opcional)
+                    </p>
+                    <p className="text-xs font-medium text-ink-secondary">
+                      Sessões de {session.time_allocation.duration_minutes} min ficam mais leves com pausas breves. Respire, tome água e retome no seu ritmo.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <TactileButton
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setIsTimerPaused(true)}
+                    >
+                      Pausar um instante
+                    </TactileButton>
+                    <TactileButton
+                      type="button"
+                      variant="primary"
+                      size="sm"
+                      data-testid="tab-break-dismiss-button"
+                      onClick={() => {
+                        setIsTimerPaused(false);
+                        setBreakCheckpointDismissed(true);
+                      }}
+                    >
+                      Continuar
+                    </TactileButton>
+                  </div>
+                </CardContent>
+              </Card>
+            )}
+
             {microCelebration && (
               <div
                 data-testid="block-micro-celebration"
@@ -1186,6 +1253,16 @@ export function SessionShell({
             aria-label="Bloco 2: Produção Contextualizada i+1"
             className="space-y-5 animate-pop-in"
           >
+            {isTabEnabled &&
+              tabAdaptation?.enable_mindfulness_anchor &&
+              !mindfulnessDismissed && (
+                <MindfulnessAnchorCard
+                  singleCategoryFocus={tabAdaptation.single_category_focus ?? null}
+                  onComplete={() => setMindfulnessDismissed(true)}
+                  onSkip={() => setMindfulnessDismissed(true)}
+                />
+              )}
+
             <Card>
               <CardHeader className="border-b border-slate-100 pb-4">
                 <div className="flex flex-wrap items-center gap-2">
@@ -1243,6 +1320,7 @@ export function SessionShell({
                 promptHint={session.production_scenario.opening_prompt}
                 minWords={session.production_scenario.word_count_target?.min_words ?? 100}
                 maxWords={session.production_scenario.word_count_target?.max_words ?? 250}
+                tabAdaptation={tabAdaptation}
                 onTurnCompleted={handleProductionTurnCompleted}
                 onProceedToFeedback={() => switchBlock("feedback")}
               />
@@ -1252,6 +1330,7 @@ export function SessionShell({
                 scenario={session.production_scenario}
                 sessionTrack={session.session_track}
                 apiClient={client}
+                tabAdaptation={tabAdaptation}
                 onTurnCompleted={handleProductionTurnCompleted}
                 onProceedToFeedback={() => switchBlock("feedback")}
               />

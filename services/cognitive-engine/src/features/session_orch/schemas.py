@@ -4,18 +4,29 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from enum import StrEnum
-from typing import Literal
+from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from features.feedback_loop.schemas import FeedbackTurnResponse, Stage1PromptResponse
+from features.auth.schemas import CognitiveProfile
+from features.feedback_loop.schemas import (
+    FeedbackTurnResponse,
+    Stage1PromptResponse,
+    Stage2RecastResponse,
+)
 from features.fsrs_scheduler.schemas import MemoryStage
 from features.memory_rag.schemas import (
     IngestionCandidateChunk,
     IngestionReport,
     NoticingAnnotationBatch,
 )
+from features.session_orch.tab_adaptation import EnergyMoodState, TabSessionAdaptationDTO
+
+DispatchedFeedbackResponse = Annotated[
+    Stage1PromptResponse | Stage2RecastResponse,
+    Field(discriminator="stage"),
+]
 
 
 def _ensure_utc(value: datetime) -> datetime:
@@ -58,7 +69,7 @@ class TimeAllocation(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    duration_minutes: Literal[10, 15, 20, 30]
+    duration_minutes: Literal[5, 10, 15, 20, 30]
     total_seconds: int = Field(gt=0)
     warmup_seconds: int = Field(gt=0)
     production_seconds: int = Field(gt=0)
@@ -74,12 +85,13 @@ class CreateSessionRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    duration_minutes: Literal[10, 15, 20, 30] = 15
+    duration_minutes: Literal[5, 10, 15, 20, 30] = 15
     session_mode: SessionMode
     session_track: SessionTrack
     modality: Modality
     custom_topic: str | None = Field(default=None, max_length=200)
     selected_curated_topic_id: str | None = Field(default=None, max_length=64)
+    energy_mood_state: EnergyMoodState | None = None
 
     @model_validator(mode="after")
     def _validate_mode_track_and_custom_topic(self) -> CreateSessionRequest:
@@ -147,8 +159,8 @@ class WordCountTarget(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    min_words: int = Field(ge=50)
-    max_words: int = Field(ge=100)
+    min_words: int = Field(ge=20)
+    max_words: int = Field(ge=40)
 
 
 class TurnDurationTargetSec(BaseModel):
@@ -231,6 +243,7 @@ class GamificationSnapshot(BaseModel):
     daily_goal_xp: int = Field(default=100, ge=1)
     completed_today: bool = False
     last_active_local_date: str | None = None
+    streak_protected_by_grace: bool = False
 
 
 class HomeDashboardResponse(BaseModel):
@@ -249,14 +262,16 @@ class HomeDashboardResponse(BaseModel):
     procedural_units_count: int = Field(ge=0)
     declarative_units_count: int = Field(ge=0)
     procedural_migration_rate: float = Field(ge=0.0, le=1.0)
-    recommended_duration_minutes: Literal[10, 15, 20, 30] = 15
+    recommended_duration_minutes: Literal[5, 10, 15, 20, 30] = 15
     recommended_mode: SessionMode = SessionMode.DAILY_LEARNING
     recommended_track: SessionTrack = SessionTrack.CURATED_TOPICS
     recommended_modality: Modality = Modality.SPEAKING
     today_curated_topic_preview: str
-    available_durations: list[Literal[10, 15, 20, 30]] = Field(
+    available_durations: list[Literal[5, 10, 15, 20, 30]] = Field(
         default_factory=lambda: [10, 15, 20, 30]
     )
+    cognitive_profile: CognitiveProfile = "standard"
+    tab_adaptations: TabSessionAdaptationDTO | None = None
 
 
 class SessionBootstrapResponse(BaseModel):
@@ -280,6 +295,9 @@ class SessionBootstrapResponse(BaseModel):
     watchlist_error_ids: list[UUID] = Field(default_factory=list)
     pending_error_nodes: list[FeedbackTurnResponse] = Field(default_factory=list)
     gamification: GamificationSnapshot
+    cognitive_profile: CognitiveProfile = "standard"
+    energy_mood_state: EnergyMoodState = "stable"
+    tab_adaptations: TabSessionAdaptationDTO | None = None
     created_at: datetime
 
     @field_validator("created_at")
@@ -322,7 +340,7 @@ class WarmupEvaluationResponse(BaseModel):
     new_stability_days: float | None = None
     new_memory_stage: MemoryStage | None = None
     xp_awarded: int = Field(ge=0)
-    feedback_turn: Stage1PromptResponse | None = None
+    feedback_turn: DispatchedFeedbackResponse | None = None
     warmup_completed_count: int = Field(ge=0)
     warmup_total_count: int = Field(ge=0)
     block_completed: bool
@@ -375,7 +393,9 @@ class ProductionTurnResponse(BaseModel):
     fluency_metrics: FluencyMetricsDTO
     interlocutor_followup: str
     noticing_annotations: NoticingAnnotationBatch
-    pending_error_nodes: list[Stage1PromptResponse] = Field(default_factory=list, max_length=3)
+    pending_error_nodes: list[DispatchedFeedbackResponse] = Field(
+        default_factory=list, max_length=3
+    )
     chunks_noticed_count: int = Field(default=0, ge=0)
     xp_awarded: int = Field(ge=0)
     ready_for_feedback_block: bool
@@ -461,7 +481,7 @@ class DailyDiagnosticSummaryResponse(BaseModel):
 
     session_id: UUID
     status: Literal["completed", "abandoned"]
-    duration_minutes: Literal[10, 15, 20, 30]
+    duration_minutes: Literal[5, 10, 15, 20, 30]
     session_mode: SessionMode
     session_track: SessionTrack
     modality: Modality
@@ -514,6 +534,9 @@ class SessionDocument(BaseModel):
     pending_error_node_ids: list[UUID] = Field(default_factory=list)
     diagnostic_summary: DailyDiagnosticSummaryResponse | None = None
     gamification: GamificationSnapshot
+    cognitive_profile: CognitiveProfile = "standard"
+    energy_mood_state: EnergyMoodState = "stable"
+    tab_adaptations: TabSessionAdaptationDTO | None = None
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None = None
@@ -551,5 +574,8 @@ class SessionDocument(BaseModel):
             watchlist_error_ids=self.watchlist_error_ids,
             pending_error_nodes=pending_error_nodes or [],
             gamification=self.gamification,
+            cognitive_profile=self.cognitive_profile,
+            energy_mood_state=self.energy_mood_state,
+            tab_adaptations=self.tab_adaptations,
             created_at=self.created_at,
         )

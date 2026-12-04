@@ -202,6 +202,12 @@ const SAMPLE_SESSION_WITH_FEEDBACK: SessionBootstrapResponse = {
 
 function createMockApiClient(overrides?: Partial<ApiClientPort>): ApiClientPort {
   return {
+    login: vi.fn(),
+    logout: vi.fn(),
+    fetchMe: vi.fn(),
+    updatePreferences: vi.fn(),
+    submitCefrOnboarding: vi.fn(),
+    fetchLatestCefrAssessment: vi.fn(),
     fetchHomeDashboard: vi.fn(),
     createSession: vi.fn(),
     fetchSession: vi.fn().mockResolvedValue(SAMPLE_SESSION_WITH_FEEDBACK),

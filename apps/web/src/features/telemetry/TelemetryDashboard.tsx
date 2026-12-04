@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
   Activity,
   AlertCircle,
@@ -9,18 +10,21 @@ import {
   BrainCircuit,
   Clock,
   Flame,
+  LogOut,
   Mic,
   PenLine,
   RefreshCw,
   ShieldAlert,
   TrendingUp,
 } from "lucide-react";
+import { useOptionalAuth } from "@/features/auth/AuthContext";
 import {
   ApiClientError,
   createApiClient,
   type ApiClientPort,
 } from "@/shared/api/client";
 import type { TelemetryOverviewResponse } from "@/shared/api/contracts";
+import { getNextCefrTarget } from "@/shared/lib/cefr-labels";
 import { cn } from "@/shared/lib/cn";
 import {
   Badge,
@@ -74,7 +78,12 @@ export function TelemetryDashboard({
   initialOverview = null,
   apiClient,
 }: TelemetryDashboardProps) {
+  const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
+  const auth = useOptionalAuth();
   const client = useMemo(() => apiClient ?? createApiClient(), [apiClient]);
+  const [isLoggingOut, setIsLoggingOut] = useState<boolean>(false);
 
   const [windowDays, setWindowDays] = useState<WindowOption>(
     initialOverview?.window_days === 7 || initialOverview?.window_days === 90
@@ -99,6 +108,10 @@ export function TelemetryDashboard({
         setLoadState("ready");
       } catch (error: unknown) {
         if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        if (error instanceof ApiClientError && error.kind === "forbidden") {
+          routerRef.current.replace("/onboarding");
           return;
         }
         const message =
@@ -143,6 +156,19 @@ export function TelemetryDashboard({
     );
   }, [overview]);
 
+  const handleLogout = useCallback(async () => {
+    if (!auth || isLoggingOut) {
+      return;
+    }
+    setIsLoggingOut(true);
+    try {
+      await auth.logout();
+      router.replace("/login");
+    } finally {
+      setIsLoggingOut(false);
+    }
+  }, [auth, isLoggingOut, router]);
+
   return (
     <div data-testid="telemetry-dashboard" className="min-h-screen bg-surface-canvas pb-16">
       <header className="sticky top-0 z-20 border-b-2 border-slate-200/80 bg-white/95 backdrop-blur-sm">
@@ -162,8 +188,8 @@ export function TelemetryDashboard({
                   Telemetria Cognitiva
                 </h1>
                 {overview && (
-                  <Badge variant="cobalt">
-                    CEFR {overview.cefr_band} &rarr; C1
+                  <Badge variant="cobalt" data-testid="telemetry-cefr-badge">
+                    CEFR {overview.cefr_band} &rarr; {getNextCefrTarget(overview.cefr_band)}
                   </Badge>
                 )}
               </div>
@@ -188,6 +214,27 @@ export function TelemetryDashboard({
                   dailyGoal={overview.gamification.daily_goal_xp}
                 />
               </>
+            )}
+            {auth?.status === "authenticated" && auth.user && (
+              <div className="flex items-center gap-2">
+                <span
+                  data-testid="auth-user-display-name"
+                  className="hidden text-xs font-bold text-ink-secondary md:inline"
+                >
+                  {auth.user.display_name || auth.user.username}
+                </span>
+                <TactileButton
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="logout-button"
+                  isLoading={isLoggingOut}
+                  onClick={() => void handleLogout()}
+                  leftIcon={<LogOut className="h-3.5 w-3.5" aria-hidden="true" />}
+                >
+                  Sair
+                </TactileButton>
+              </div>
             )}
           </div>
         </div>

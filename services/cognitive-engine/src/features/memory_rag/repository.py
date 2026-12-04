@@ -38,6 +38,18 @@ WATCHLIST_LIMIT: int = 5
 COST_SEC_HIGH_RETRIEVABILITY: float = 3.0
 COST_SEC_LOW_RETRIEVABILITY: float = 9.0
 _TOKEN_RE = re.compile(r"[a-zA-Z0-9']+")
+_ALL_USER_COLLECTIONS: tuple[str, ...] = (
+    "users",
+    "cefr_assessments",
+    "user_gamification",
+    "learning_units",
+    "sessions",
+    "review_logs",
+    "episodic_summaries",
+    "session_transcripts",
+    "affective_friction_events",
+    "noticing_spans",
+)
 
 
 def _token_count(text: str) -> int:
@@ -48,6 +60,19 @@ def _ensure_utc(value: datetime) -> datetime:
     if value.tzinfo is None:
         return value.replace(tzinfo=UTC)
     return value.astimezone(UTC)
+
+
+def _assessment_sort_key(doc: Mapping[str, object]) -> tuple[datetime, str]:
+    raw_ts = doc.get("assessed_at") if doc.get("assessed_at") is not None else doc.get("created_at")
+    parsed_ts = datetime.min.replace(tzinfo=UTC)
+    if isinstance(raw_ts, datetime):
+        parsed_ts = _ensure_utc(raw_ts)
+    elif isinstance(raw_ts, str) and raw_ts.strip():
+        try:
+            parsed_ts = _ensure_utc(datetime.fromisoformat(raw_ts))
+        except ValueError:
+            parsed_ts = datetime.min.replace(tzinfo=UTC)
+    return parsed_ts, str(doc.get("assessment_id", ""))
 
 
 def compute_unit_retrievability(
@@ -504,6 +529,33 @@ class MemoryRAGRepositoryPort(Protocol):
         """Upsert user profile document."""
         ...
 
+    async def get_user_by_username_normalized(
+        self,
+        username_normalized: str,
+    ) -> dict[str, object] | None:
+        """Retrieve user profile document by normalized username."""
+        ...
+
+    async def save_cefr_assessment(self, assessment_doc: dict[str, object]) -> None:
+        """Persist a CEFR assessment record in cefr_assessments."""
+        ...
+
+    async def get_latest_cefr_assessment(self, user_id: UUID) -> dict[str, object] | None:
+        """Retrieve the most recent CEFR assessment record for user_id."""
+        ...
+
+    async def list_cefr_assessments(
+        self,
+        user_id: UUID,
+        limit: int = 10,
+    ) -> list[dict[str, object]]:
+        """List persisted CEFR assessments for user_id ordered newest-first."""
+        ...
+
+    async def reset_all_user_data(self) -> dict[str, int]:
+        """Delete all documents across all user-scoped collections and return counts."""
+        ...
+
 
 class InMemoryMemoryRAGRepository:
     """Offline in-memory repository with exact mathematical parity to MongoVectorRAGRepository."""
@@ -518,6 +570,7 @@ class InMemoryMemoryRAGRepository:
         self._sessions: dict[tuple[UUID, UUID], dict[str, object]] = {}
         self._gamification: dict[UUID, dict[str, object]] = {}
         self._users: dict[UUID, dict[str, object]] = {}
+        self._cefr_assessments: dict[tuple[UUID, UUID], dict[str, object]] = {}
         self._lock: asyncio.Lock = asyncio.Lock()
 
     @property
@@ -969,7 +1022,79 @@ class InMemoryMemoryRAGRepository:
         data: dict[str, object],
     ) -> None:
         """Upsert user profile document."""
-        self._users[user_id] = dict(data)
+        doc = dict(data)
+        doc["user_id"] = str(user_id)
+        self._users[user_id] = doc
+
+    async def get_user_by_username_normalized(
+        self,
+        username_normalized: str,
+    ) -> dict[str, object] | None:
+        """Retrieve user profile document by normalized username."""
+        for doc in self._users.values():
+            if doc.get("username_normalized") == username_normalized:
+                return dict(doc)
+        return None
+
+    async def save_cefr_assessment(self, assessment_doc: dict[str, object]) -> None:
+        """Persist a CEFR assessment record keyed by (user_id, assessment_id)."""
+        doc = dict(assessment_doc)
+        user_id = UUID(str(doc["user_id"]))
+        assessment_id = UUID(str(doc["assessment_id"]))
+        doc["user_id"] = str(user_id)
+        doc["assessment_id"] = str(assessment_id)
+        raw_assessed = doc.get("assessed_at")
+        if isinstance(raw_assessed, datetime):
+            doc["assessed_at"] = _ensure_utc(raw_assessed)
+        raw_created = doc.get("created_at")
+        if isinstance(raw_created, datetime):
+            doc["created_at"] = _ensure_utc(raw_created)
+        async with self._lock:
+            self._cefr_assessments[(user_id, assessment_id)] = doc
+
+    async def get_latest_cefr_assessment(self, user_id: UUID) -> dict[str, object] | None:
+        """Retrieve the most recent CEFR assessment ordered by assessed_at descending."""
+        items = await self.list_cefr_assessments(user_id, limit=1)
+        return items[0] if items else None
+
+    async def list_cefr_assessments(
+        self,
+        user_id: UUID,
+        limit: int = 10,
+    ) -> list[dict[str, object]]:
+        """List persisted CEFR assessments for user_id ordered newest-first."""
+        if limit <= 0:
+            return []
+        docs = [dict(doc) for (uid, _aid), doc in self._cefr_assessments.items() if uid == user_id]
+        docs.sort(key=_assessment_sort_key, reverse=True)
+        return docs[:limit]
+
+    async def reset_all_user_data(self) -> dict[str, int]:
+        """Clear all in-memory user-scoped stores and return deleted counts per collection."""
+        async with self._lock:
+            counts = {
+                "users": len(self._users),
+                "cefr_assessments": len(self._cefr_assessments),
+                "user_gamification": len(self._gamification),
+                "learning_units": len(self._units),
+                "sessions": len(self._sessions),
+                "review_logs": len(self._review_logs),
+                "episodic_summaries": len(self._summaries),
+                "session_transcripts": len(self._transcripts),
+                "affective_friction_events": len(self._friction_events),
+                "noticing_spans": len(self._noticing_spans),
+            }
+            self._users.clear()
+            self._cefr_assessments.clear()
+            self._gamification.clear()
+            self._units.clear()
+            self._sessions.clear()
+            self._review_logs.clear()
+            self._summaries.clear()
+            self._transcripts.clear()
+            self._friction_events.clear()
+            self._noticing_spans.clear()
+            return counts
 
 
 class MongoVectorRAGRepository:
@@ -1782,3 +1907,70 @@ class MongoVectorRAGRepository:
         doc["_id"] = str(user_id)
         doc["user_id"] = str(user_id)
         await self._db["users"].replace_one({"_id": str(user_id)}, doc, upsert=True)
+
+    async def get_user_by_username_normalized(
+        self,
+        username_normalized: str,
+    ) -> dict[str, object] | None:
+        """Retrieve user profile document by normalized username."""
+        doc = await self._db["users"].find_one({"username_normalized": username_normalized})
+        if doc is None:
+            return None
+        cleaned = dict(doc)
+        cleaned.pop("_id", None)
+        return cleaned
+
+    async def save_cefr_assessment(self, assessment_doc: dict[str, object]) -> None:
+        """Persist a CEFR assessment document in cefr_assessments."""
+        doc = dict(assessment_doc)
+        assessment_id_str = str(doc["assessment_id"])
+        user_id_str = str(doc["user_id"])
+        doc["_id"] = assessment_id_str
+        doc["assessment_id"] = assessment_id_str
+        doc["user_id"] = user_id_str
+        raw_assessed = doc.get("assessed_at")
+        if isinstance(raw_assessed, datetime):
+            doc["assessed_at"] = _ensure_utc(raw_assessed)
+        raw_created = doc.get("created_at")
+        if isinstance(raw_created, datetime):
+            doc["created_at"] = _ensure_utc(raw_created)
+        await self._db["cefr_assessments"].replace_one(
+            {"_id": assessment_id_str, "user_id": user_id_str},
+            doc,
+            upsert=True,
+        )
+
+    async def get_latest_cefr_assessment(self, user_id: UUID) -> dict[str, object] | None:
+        """Retrieve the most recent CEFR assessment ordered by assessed_at descending."""
+        items = await self.list_cefr_assessments(user_id, limit=1)
+        return items[0] if items else None
+
+    async def list_cefr_assessments(
+        self,
+        user_id: UUID,
+        limit: int = 10,
+    ) -> list[dict[str, object]]:
+        """List persisted CEFR assessments for user_id ordered newest-first."""
+        if limit <= 0:
+            return []
+        cursor = (
+            self._db["cefr_assessments"]
+            .find({"user_id": str(user_id)})
+            .sort([("assessed_at", -1), ("created_at", -1), ("_id", -1)])
+            .limit(limit)
+        )
+        docs = await cursor.to_list(length=limit)
+        cleaned_docs: list[dict[str, object]] = []
+        for doc in docs:
+            cleaned = dict(doc)
+            cleaned.pop("_id", None)
+            cleaned_docs.append(cleaned)
+        return cleaned_docs
+
+    async def reset_all_user_data(self) -> dict[str, int]:
+        """Delete all documents across all 10 user-scoped MongoDB collections."""
+        deleted_counts: dict[str, int] = {}
+        for collection_name in _ALL_USER_COLLECTIONS:
+            result = await self._db[collection_name].delete_many({})
+            deleted_counts[collection_name] = int(result.deleted_count)
+        return deleted_counts

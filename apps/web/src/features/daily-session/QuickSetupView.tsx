@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -12,13 +12,20 @@ import {
   Check,
   Code2,
   Compass,
+  LogOut,
   Mic,
+  Music,
   PenLine,
   RefreshCw,
   Sparkles,
   Users,
   WifiOff,
 } from "lucide-react";
+import { useOptionalAuth } from "@/features/auth/AuthContext";
+import {
+  MoodEnergyCheckIn,
+  TabProfileToggle,
+} from "@/features/tab-support";
 import {
   ApiClientError,
   createApiClient,
@@ -26,14 +33,18 @@ import {
 } from "@/shared/api/client";
 import {
   DURATION_OPTIONS,
+  TAB_DURATION_OPTIONS,
+  type CognitiveProfile,
   type CreateSessionRequest,
   type CuratedTopicSuggestion,
   type DurationMinutes,
+  type EnergyMoodState,
   type HomeDashboardResponse,
   type Modality,
   type SessionMode,
   type SessionTrack,
 } from "@/shared/api/contracts";
+import { getNextCefrTarget } from "@/shared/lib/cefr-labels";
 import { cn } from "@/shared/lib/cn";
 import {
   Badge,
@@ -74,6 +85,11 @@ const DURATION_CARDS: readonly DurationCardMeta[] = [
   { minutes: 30, paceLabel: "Foco profundo" },
 ] as const;
 
+const TAB_DURATION_CARDS: readonly DurationCardMeta[] = [
+  { minutes: 5, paceLabel: "Entrada suave" },
+  ...DURATION_CARDS,
+] as const;
+
 const CURATED_CATEGORY_LABELS: Readonly<Record<CuratedTopicSuggestion["category"], string>> = {
   everyday_life: "Cotidiano",
   current_affairs: "Atualidades",
@@ -87,7 +103,11 @@ export function QuickSetupView({
   initialDashboard = null,
 }: QuickSetupViewProps) {
   const router = useRouter();
+  const routerRef = useRef(router);
+  routerRef.current = router;
+  const auth = useOptionalAuth();
   const client = useMemo(() => apiClient ?? createApiClient(), [apiClient]);
+  const [isLoggingOut, setIsLoggingOut] = useState<boolean>(false);
 
   const [dashboard, setDashboard] = useState<HomeDashboardResponse | null>(
     initialDashboard,
@@ -114,6 +134,19 @@ export function QuickSetupView({
   const [selectedCuratedTopicId, setSelectedCuratedTopicId] = useState<string | null>(
     initialDashboard?.curated_topics[0]?.topic_id ?? null,
   );
+  const [profileOverride, setProfileOverride] = useState<CognitiveProfile | null>(null);
+  const [isUpdatingProfile, setIsUpdatingProfile] = useState<boolean>(false);
+  const [profileToggleError, setProfileToggleError] = useState<string | null>(null);
+  const [energyMoodState, setEnergyMoodState] = useState<EnergyMoodState>(
+    initialDashboard?.tab_adaptations?.energy_mood_state ?? "stable",
+  );
+
+  const cognitiveProfile: CognitiveProfile =
+    profileOverride ??
+    dashboard?.cognitive_profile ??
+    auth?.user?.cognitive_profile ??
+    "standard";
+  const isTabSupport = cognitiveProfile === "tab_support";
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<{
@@ -133,11 +166,18 @@ export function QuickSetupView({
         setModality(data.recommended_modality);
         setSessionMode(data.recommended_mode);
         setSessionTrack(data.recommended_track);
+        if (data.tab_adaptations?.energy_mood_state) {
+          setEnergyMoodState(data.tab_adaptations.energy_mood_state);
+        }
         if (data.curated_topics.length > 0) {
           setSelectedCuratedTopicId((prev) => prev ?? data.curated_topics[0]?.topic_id ?? null);
         }
       } catch (error: unknown) {
         if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        if (error instanceof ApiClientError && error.kind === "forbidden") {
+          routerRef.current.replace("/onboarding");
           return;
         }
         if (error instanceof ApiClientError && error.kind === "network") {
@@ -185,10 +225,13 @@ export function QuickSetupView({
       custom_topic: sessionTrack === "free_topic" ? trimmedTopic : null,
       selected_curated_topic_id:
         sessionTrack === "curated_topics" ? selectedCuratedTopicId : null,
+      ...(isTabSupport ? { energy_mood_state: energyMoodState } : {}),
     };
   }, [
     customTopic,
     durationMinutes,
+    energyMoodState,
+    isTabSupport,
     modality,
     selectedCuratedTopicId,
     sessionMode,
@@ -196,8 +239,54 @@ export function QuickSetupView({
   ]);
 
   const liveValidation = useMemo(
-    () => validateSessionSetup(currentPayload),
-    [currentPayload],
+    () =>
+      validateSessionSetup(currentPayload, {
+        allowMicroDuration: isTabSupport,
+      }),
+    [currentPayload, isTabSupport],
+  );
+
+  const handleToggleCognitiveProfile = useCallback(
+    async (nextProfile: CognitiveProfile) => {
+      if (isUpdatingProfile) {
+        return;
+      }
+      setIsUpdatingProfile(true);
+      setProfileToggleError(null);
+      try {
+        if (auth && typeof auth.updatePreferences === "function") {
+          await auth.updatePreferences(nextProfile);
+        } else {
+          await client.updatePreferences({ cognitive_profile: nextProfile });
+        }
+        setProfileOverride(nextProfile);
+        if (nextProfile === "standard" && durationMinutes === 5) {
+          setDurationMinutes(15);
+        }
+        if (!initialDashboard) {
+          try {
+            const refreshed = await client.fetchHomeDashboard();
+            if (refreshed) {
+              setDashboard(refreshed);
+              setDashboardState("ready");
+            }
+          } catch {
+            // Keep toggled profile state even if background dashboard refresh fails
+          }
+        }
+      } catch (error: unknown) {
+        const message =
+          error instanceof ApiClientError
+            ? error.message
+            : error instanceof Error
+              ? error.message
+              : "Não foi possível atualizar a preferência TAB.";
+        setProfileToggleError(message);
+      } finally {
+        setIsUpdatingProfile(false);
+      }
+    },
+    [auth, client, durationMinutes, initialDashboard, isUpdatingProfile],
   );
 
   const handleSelectMode = useCallback((nextMode: SessionMode) => {
@@ -216,7 +305,9 @@ export function QuickSetupView({
       event.preventDefault();
       setSubmitError(null);
 
-      const validation = validateSessionSetup(currentPayload);
+      const validation = validateSessionSetup(currentPayload, {
+        allowMicroDuration: isTabSupport,
+      });
       if (!validation.valid) {
         setSubmitError({
           kind: "validation",
@@ -232,6 +323,10 @@ export function QuickSetupView({
         router.push(`/session/${encodeURIComponent(created.session_id)}`);
       } catch (error: unknown) {
         if (error instanceof ApiClientError) {
+          if (error.kind === "forbidden") {
+            router.replace("/onboarding");
+            return;
+          }
           setSubmitError({
             kind:
               error.kind === "validation"
@@ -254,9 +349,23 @@ export function QuickSetupView({
         setIsSubmitting(false);
       }
     },
-    [client, currentPayload, router],
+    [client, currentPayload, isTabSupport, router],
   );
 
+  const handleLogout = useCallback(async () => {
+    if (!auth || isLoggingOut) {
+      return;
+    }
+    setIsLoggingOut(true);
+    try {
+      await auth.logout();
+      router.replace("/login");
+    } finally {
+      setIsLoggingOut(false);
+    }
+  }, [auth, isLoggingOut, router]);
+
+  const activeCefrBand = dashboard?.cefr_band ?? auth?.user?.cefr_band ?? "B2";
   const streakDays = dashboard?.gamification.current_streak_days ?? 0;
   const totalXp = dashboard?.gamification.total_xp ?? 0;
   const dailyXp = dashboard?.gamification.daily_xp_today;
@@ -278,8 +387,12 @@ export function QuickSetupView({
                 <h1 className="font-display text-lg font-extrabold tracking-tight text-ink-primary sm:text-xl">
                   English Cognitive System
                 </h1>
-                <Badge variant="cobalt" className="hidden sm:inline-flex">
-                  {dashboard?.cefr_band ?? "B2"} &rarr; C1
+                <Badge
+                  variant="cobalt"
+                  data-testid="header-cefr-badge"
+                  className="hidden sm:inline-flex"
+                >
+                  {activeCefrBand} &rarr; {getNextCefrTarget(activeCefrBand)}
                 </Badge>
               </div>
               <p className="text-xs font-semibold text-ink-muted">
@@ -289,6 +402,20 @@ export function QuickSetupView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <TabProfileToggle
+              currentProfile={cognitiveProfile}
+              onChangeProfile={handleToggleCognitiveProfile}
+              isUpdating={isUpdatingProfile}
+              error={profileToggleError}
+            />
+            <Link
+              href="/music"
+              data-testid="music-nav-link"
+              className="inline-flex items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-surface-canvas px-3 py-2 text-xs font-extrabold text-ink-secondary transition-colors hover:border-brand-cobalt hover:text-[#0369A1]"
+            >
+              <Music className="h-3.5 w-3.5 text-brand-cobalt" aria-hidden="true" />
+              <span>Música</span>
+            </Link>
             <Link
               href="/telemetry"
               data-testid="telemetry-nav-link"
@@ -306,6 +433,27 @@ export function QuickSetupView({
               dailyXp={dailyXp}
               dailyGoal={dailyXpGoal}
             />
+            {auth?.status === "authenticated" && auth.user && (
+              <div className="flex items-center gap-2">
+                <span
+                  data-testid="auth-user-display-name"
+                  className="hidden text-xs font-bold text-ink-secondary md:inline"
+                >
+                  {auth.user.display_name || auth.user.username}
+                </span>
+                <TactileButton
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-testid="logout-button"
+                  isLoading={isLoggingOut}
+                  onClick={() => void handleLogout()}
+                  leftIcon={<LogOut className="h-3.5 w-3.5" aria-hidden="true" />}
+                >
+                  Sair
+                </TactileButton>
+              </div>
+            )}
           </div>
         </div>
       </header>
@@ -391,7 +539,43 @@ export function QuickSetupView({
           </div>
         )}
 
+        {isTabSupport && dashboard?.gamification.streak_protected_by_grace && (
+          <div
+            role="status"
+            data-testid="tab-streak-grace-banner"
+            className="flex items-start gap-3 rounded-2xl border-2 border-brand-emerald/45 bg-brand-emerald-soft/75 px-4 py-3 text-xs font-bold text-[#2B6B00]"
+          >
+            <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-brand-emerald" aria-hidden="true" />
+            <p>
+              Sequência protegida com gentileza — seus dias de descanso ou menor energia não apagam seu progresso acumulado.
+            </p>
+          </div>
+        )}
+
+        {isTabSupport && dashboard?.tab_adaptations?.pacing_guard_active && (
+          <div
+            role="status"
+            data-testid="tab-pacing-guard-banner"
+            className="flex items-start gap-3 rounded-2xl border-2 border-brand-cobalt/40 bg-brand-cobalt-soft/75 px-4 py-3 text-xs font-bold text-[#0369A1]"
+          >
+            <Brain className="mt-0.5 h-4 w-4 shrink-0 text-brand-cobalt" aria-hidden="true" />
+            <p>
+              Consolidação calma ativa — hoje priorizamos revisar o que você já conhece sem sobrecarga (máximo de{" "}
+              {dashboard.tab_adaptations.max_new_units_today} unidade(s) nova(s)).
+            </p>
+          </div>
+        )}
+
         <form onSubmit={handleStartSession} noValidate className="space-y-6">
+          {isTabSupport && (
+            <MoodEnergyCheckIn
+              value={energyMoodState}
+              onChange={setEnergyMoodState}
+              guidanceMessagePt={dashboard?.tab_adaptations?.guidance_message_pt ?? null}
+              disabled={isSubmitting}
+            />
+          )}
+
           {/* PASSO 1 — TEMPO DISPONÍVEL */}
           <Card>
             <CardContent className="space-y-5 p-5 sm:p-6">
@@ -412,9 +596,12 @@ export function QuickSetupView({
               <div
                 role="group"
                 aria-label="Selecione a duração da sessão"
-                className="grid grid-cols-2 gap-3 sm:grid-cols-4"
+                className={cn(
+                  "grid grid-cols-2 gap-3",
+                  isTabSupport ? "sm:grid-cols-5" : "sm:grid-cols-4",
+                )}
               >
-                {DURATION_CARDS.map((card) => {
+                {(isTabSupport ? TAB_DURATION_CARDS : DURATION_CARDS).map((card) => {
                   const isSelected = durationMinutes === card.minutes;
                   const cardAlloc = calculateTimeAllocation(card.minutes);
 
@@ -471,7 +658,13 @@ export function QuickSetupView({
               </div>
 
               <div className="rounded-2xl border border-slate-200/80 bg-surface-canvas p-4">
-                <SegmentedSessionBar allocation={timeAllocation} mode="preview" />
+                <SegmentedSessionBar
+                  allocation={timeAllocation}
+                  mode="preview"
+                  calmProgressMode={Boolean(
+                    isTabSupport && dashboard?.tab_adaptations?.hide_countdown_timer,
+                  )}
+                />
               </div>
             </CardContent>
           </Card>
@@ -496,7 +689,7 @@ export function QuickSetupView({
               <div
                 role="group"
                 aria-label="Modo de treino"
-                className="grid gap-3 sm:grid-cols-2"
+                className="grid gap-3 sm:grid-cols-3"
               >
                 <button
                   type="button"
@@ -562,6 +755,33 @@ export function QuickSetupView({
                     </div>
                     <p className="text-xs leading-relaxed text-ink-secondary">
                       Temas curados calibrados em i+1 ou assunto livre do seu interesse hoje.
+                    </p>
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  data-testid="mode-music_immersion"
+                  onClick={() => router.push("/music")}
+                  className={cn(
+                    "flex items-start gap-3.5 rounded-2xl border-2 border-b-4 p-4 text-left transition-all duration-100",
+                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-cobalt focus-visible:ring-offset-2",
+                    "active:translate-y-[2px] active:border-b-2",
+                    "border-brand-emerald/45 border-b-brand-emerald/70 bg-brand-emerald-soft/35 hover:bg-brand-emerald-soft/65",
+                  )}
+                >
+                  <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand-emerald text-white">
+                    <Music className="h-5 w-5" aria-hidden="true" />
+                  </span>
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="font-display text-base font-extrabold text-ink-primary">
+                        Treino com Música
+                      </span>
+                      <Badge variant="emerald">YouTube + FSRS</Badge>
+                    </div>
+                    <p className="text-xs leading-relaxed text-ink-secondary">
+                      Detetive de Contexto em trechos curtos com fala cantada e foco na forma.
                     </p>
                   </div>
                 </button>
@@ -945,7 +1165,12 @@ export function QuickSetupView({
               <div className="flex flex-wrap items-center gap-2">
                 <Badge variant="emerald">+{estimatedXp} XP de consistência</Badge>
                 <span className="text-xs font-bold text-ink-muted tabular-nums-strict">
-                  {durationMinutes} min · {DURATION_OPTIONS.includes(durationMinutes) ? "20/60/20" : ""}
+                  {durationMinutes} min ·{" "}
+                  {(isTabSupport ? TAB_DURATION_OPTIONS : DURATION_OPTIONS).includes(
+                    durationMinutes,
+                  )
+                    ? "20/60/20"
+                    : ""}
                 </span>
               </div>
               <p className="text-sm font-bold text-ink-primary">

@@ -140,6 +140,39 @@ async def ensure_indexes(db: AsyncDatabase[dict[str, object]]) -> bool:
         name="user_gamification_unique_user_idx",
         unique=True,
     )
+    await db["users"].create_index(
+        [("username_normalized", 1)],
+        name="users_username_normalized_unique_idx",
+        unique=True,
+        partialFilterExpression={"username_normalized": {"$type": "string"}},
+    )
+    await db["cefr_assessments"].create_index(
+        [("user_id", 1), ("assessed_at", -1)],
+        name="cefr_assessments_user_recent_idx",
+    )
+    await db["music_tracks"].create_index(
+        [("video_id", 1)],
+        name="music_tracks_video_id_unique_idx",
+        unique=True,
+    )
+    await db["music_tracks"].create_index(
+        [("created_at", -1)],
+        name="music_tracks_recent_idx",
+    )
+    await db["music_excerpts"].create_index(
+        [("excerpt_id", 1)],
+        name="music_excerpts_id_unique_idx",
+        unique=True,
+    )
+    await db["music_excerpts"].create_index(
+        [("track_id", 1), ("startSeconds", 1)],
+        name="music_excerpts_track_time_idx",
+    )
+    await db["music_attempts"].create_index(
+        [("user_id", 1), ("excerpt_id", 1)],
+        name="music_attempts_user_excerpt_unique_idx",
+        unique=True,
+    )
 
     try:
         await _ensure_vector_search_index(db, "learning_units", LEARNING_UNITS_VECTOR_INDEX)

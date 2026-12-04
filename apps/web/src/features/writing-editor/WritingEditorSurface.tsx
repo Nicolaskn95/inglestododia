@@ -27,7 +27,9 @@ import {
 import type {
   NoticingConfirmResponse,
   ProductionTurnResponse,
+  TabSessionAdaptationDTO,
 } from "@/shared/api/contracts";
+import { CognitiveAidPanel } from "@/features/tab-support";
 import { cn } from "@/shared/lib/cn";
 import {
   formatErrorCategoryLabel,
@@ -60,6 +62,7 @@ export interface WritingEditorSurfaceProps {
   readonly onTurnCompleted?: (turn: ProductionTurnResponse) => void;
   readonly onProceedToFeedback?: () => void;
   readonly submitLabel?: string;
+  readonly tabAdaptation?: TabSessionAdaptationDTO | null;
   readonly className?: string;
 }
 
@@ -69,6 +72,31 @@ export function countEnglishWords(text: string): number {
     return 0;
   }
   return trimmed.split(/\s+/).length;
+}
+
+function extractProducedTargetWords(
+  text: string,
+  adaptation?: TabSessionAdaptationDTO | null,
+): readonly string[] {
+  if (!adaptation?.enabled || adaptation.semantic_clusters.length === 0) {
+    return [];
+  }
+  const normalized = text.toLowerCase();
+  const seen = new Set<string>();
+  const matches: string[] = [];
+  for (const cluster of adaptation.semantic_clusters) {
+    for (const item of cluster.items.slice(0, 4)) {
+      const candidate = item.trim();
+      if (!candidate || seen.has(candidate.toLowerCase())) {
+        continue;
+      }
+      if (normalized.includes(candidate.toLowerCase())) {
+        seen.add(candidate.toLowerCase());
+        matches.push(candidate);
+      }
+    }
+  }
+  return matches;
 }
 
 /**
@@ -90,6 +118,7 @@ export function WritingEditorSurface({
   onTurnCompleted,
   onProceedToFeedback,
   submitLabel = "Enviar para Análise Cognitiva",
+  tabAdaptation = null,
   className,
 }: WritingEditorSurfaceProps) {
   const client = useMemo(() => apiClient ?? createApiClient(), [apiClient]);
@@ -98,6 +127,7 @@ export function WritingEditorSurface({
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [completedTurns, setCompletedTurns] = useState<readonly ProductionTurnResponse[]>([]);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
 
   // Silent cognitive friction telemetry (no stressful counter exposed while typing)
   const startedAtRef = useRef<number>(Date.now());
@@ -229,8 +259,39 @@ export function WritingEditorSurface({
     !disabled &&
     !isSubmitting;
 
+  const producedTargetWords = useMemo(() => {
+    const combined = `${completedTurns.map((t) => t.transcript).join(" ")} ${value}`;
+    return extractProducedTargetWords(combined, tabAdaptation);
+  }, [completedTurns, tabAdaptation, value]);
+
+  const handleInsertSentenceStarter = useCallback(
+    (starter: string) => {
+      if (disabled || isSubmitting) {
+        return;
+      }
+      const nextText =
+        value.trim().length === 0
+          ? `${starter} `
+          : /\s$/.test(value)
+            ? `${value}${starter} `
+            : `${value} ${starter} `;
+      handleChange(nextText);
+      textareaRef.current?.focus();
+    },
+    [disabled, handleChange, isSubmitting, value],
+  );
+
   return (
     <div className={cn("space-y-5", className)}>
+      {tabAdaptation?.enabled && (
+        <CognitiveAidPanel
+          adaptation={tabAdaptation}
+          producedTargetWords={producedTargetWords}
+          onSelectSentenceStarter={handleInsertSentenceStarter}
+          modality="writing"
+        />
+      )}
+
       <Card className="overflow-hidden">
         <CardHeader className="border-b border-slate-100 bg-slate-50/70 pb-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -264,6 +325,7 @@ export function WritingEditorSurface({
             Editor de produção escrita em inglês sem corretor ortográfico
           </label>
           <textarea
+            ref={textareaRef}
             id="writing-editor-textarea"
             data-testid="writing-editor-textarea"
             value={value}

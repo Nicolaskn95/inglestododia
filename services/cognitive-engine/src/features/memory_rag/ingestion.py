@@ -269,10 +269,19 @@ class AtomicIngestionPipeline:
                 created_at=now_utc,
             )
 
+        min_speaking_sec = (
+            payload.min_speaking_duration_sec
+            if payload.min_speaking_duration_sec is not None
+            else MIN_SPEAKING_DURATION_SEC
+        )
+        min_writing_words = (
+            payload.min_writing_word_count
+            if payload.min_writing_word_count is not None
+            else MIN_WRITING_WORD_COUNT
+        )
         is_abandoned = (
-            payload.modality == "speaking"
-            and payload.audio_duration_sec < MIN_SPEAKING_DURATION_SEC
-        ) or (payload.modality == "writing" and payload.word_count < MIN_WRITING_WORD_COUNT)
+            payload.modality == "speaking" and payload.audio_duration_sec < min_speaking_sec
+        ) or (payload.modality == "writing" and payload.word_count < min_writing_words)
         if is_abandoned:
             await self._repository.record_friction_event(
                 AffectiveFrictionEvent(
@@ -293,14 +302,19 @@ class AtomicIngestionPipeline:
 
         report = IngestionReport(session_id=payload.session_id)
 
-        # Daily new-unit budget guard (6/day, frozen to 0 if due queue >= 480s)
+        # Daily new-unit budget guard (6/day standard, 4/day TAB, 0 if pacing guard or due >= 480s)
+        daily_cap = (
+            payload.max_new_units_per_day
+            if payload.max_new_units_per_day is not None
+            else MAX_NEW_UNITS_PER_DAY
+        )
         due_cost_sec = await self._repository.estimate_due_review_cost_seconds(
             user_id=payload.user_id,
             now_utc=now_utc,
             fsrs_factor=self._fsrs_factor,
             fsrs_decay=self._fsrs_decay,
         )
-        if due_cost_sec >= DEBT_FREEZE_THRESHOLD_SEC:
+        if due_cost_sec >= DEBT_FREEZE_THRESHOLD_SEC or daily_cap <= 0:
             remaining_daily_budget = 0
         else:
             local_date = now_utc.astimezone(ZoneInfo(payload.user_timezone)).date().isoformat()
@@ -309,7 +323,7 @@ class AtomicIngestionPipeline:
                 local_date=local_date,
                 user_timezone=payload.user_timezone,
             )
-            remaining_daily_budget = max(0, MAX_NEW_UNITS_PER_DAY - created_today)
+            remaining_daily_budget = max(0, daily_cap - created_today)
 
         # 1. Filter candidate ErrorNodes
         valid_errors: list[IngestionCandidateError] = []

@@ -10,7 +10,11 @@ from features.fsrs_scheduler.schemas import PerformanceSignals, TaskMeasureType
 def is_high_friction(signals: PerformanceSignals) -> bool:
     """Return True when production exhibited high cognitive friction."""
     if signals.modality == "speaking":
+        if signals.ignore_latency_penalties:
+            return False
         return signals.response_latency_ms > 3500 or signals.hesitation_ratio >= 0.30
+    if signals.ignore_latency_penalties:
+        return signals.edit_backtrack_count >= 3
     return signals.edit_backtrack_count >= 3 or signals.response_latency_ms > 8000
 
 

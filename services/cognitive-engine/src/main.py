@@ -14,6 +14,8 @@ from core.clock import ClockPort, SystemClock
 from core.config import Settings, get_settings
 from core.dependencies import (
     build_default_gemini_client,
+    build_default_lrclib_client,
+    build_default_youtube_client,
     get_clock,
     get_embeddings,
     get_fsrs_adapter,
@@ -28,7 +30,9 @@ from core.embeddings import (
 from core.exceptions import CognitiveEngineError
 from core.gemini_client import GeminiPort
 from core.indexes import ensure_indexes
-from core.mongo import MongoDatabaseManager, seed_default_local_user
+from core.mongo import MongoDatabaseManager, seed_initial_users
+from features.auth.router import router as auth_router
+from features.cefr_assessment.router import router as cefr_router
 from features.feedback_loop.router import router as feedback_router
 from features.fsrs_scheduler.scheduler_port import FSRSSchedulerPort, PyFSRSSchedulerAdapter
 from features.memory_rag.repository import (
@@ -37,6 +41,15 @@ from features.memory_rag.repository import (
     MongoVectorRAGRepository,
 )
 from features.memory_rag.router import router as noticing_router
+from features.music_immersion.lrclib_client import LrclibClientPort
+from features.music_immersion.repository import (
+    InMemoryMusicRepository,
+    MongoMusicRepository,
+    MusicRepositoryPort,
+)
+from features.music_immersion.router import router as music_router
+from features.music_immersion.seed_catalog import ensure_seed_music_catalog
+from features.music_immersion.youtube_client import YouTubeClientPort
 from features.session_orch.router import router as session_router
 from features.telemetry.router import router as telemetry_router
 
@@ -60,9 +73,12 @@ def create_app(
     *,
     settings: Settings | None = None,
     rag_repo: MemoryRAGRepositoryPort | None = None,
+    music_repo: MusicRepositoryPort | None = None,
     clock: ClockPort | None = None,
     embeddings: EmbeddingPort | None = None,
     gemini_client: GeminiPort | None = None,
+    youtube_client: YouTubeClientPort | None = None,
+    lrclib_client: LrclibClientPort | None = None,
     fsrs_adapter: FSRSSchedulerPort | None = None,
     use_in_memory_repo: bool = False,
 ) -> FastAPI:
@@ -71,9 +87,16 @@ def create_app(
     resolved_clock: ClockPort = clock or SystemClock()
     resolved_embeddings: EmbeddingPort = embeddings or _build_default_embeddings(resolved_settings)
     resolved_gemini: GeminiPort = gemini_client or _build_default_gemini_client(resolved_settings)
+    resolved_youtube: YouTubeClientPort = youtube_client or build_default_youtube_client(
+        resolved_settings
+    )
+    resolved_lrclib: LrclibClientPort = lrclib_client or build_default_lrclib_client(
+        resolved_settings
+    )
     resolved_fsrs: FSRSSchedulerPort = fsrs_adapter or PyFSRSSchedulerAdapter()
     explicit_repo = rag_repo is not None or use_in_memory_repo
     initial_repo: MemoryRAGRepositoryPort = rag_repo or InMemoryMemoryRAGRepository()
+    initial_music_repo: MusicRepositoryPort = music_repo or InMemoryMusicRepository()
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
@@ -84,15 +107,16 @@ def create_app(
             if await mongo_manager.ping():
                 vector_ready = await ensure_indexes(mongo_manager.db)
                 mongo_repo = MongoVectorRAGRepository(mongo_manager.db)
-                await seed_default_local_user(
-                    mongo_repo,
-                    user_id=resolved_settings.default_user_id,
-                    cefr_band=resolved_settings.default_cefr_band,
-                    user_timezone=resolved_settings.default_timezone,
-                    embedding_provider=resolved_embeddings,
-                    clock=resolved_clock,
-                )
+                if resolved_settings.seed_users_on_startup:
+                    await seed_initial_users(
+                        mongo_repo,
+                        clock=resolved_clock,
+                        settings=resolved_settings,
+                    )
                 application.state.rag_repo = mongo_repo
+                if music_repo is None:
+                    application.state.music_repo = MongoMusicRepository(mongo_manager.db)
+                await ensure_seed_music_catalog(application.state.music_repo)
                 application.state.database_mode = "connected"
                 application.state.vector_indexes_ready = vector_ready
                 logger.info(
@@ -105,25 +129,22 @@ def create_app(
                     "MongoDB unreachable at '%s'; seeding in-memory repository fallback.",
                     resolved_settings.mongodb_uri,
                 )
-                await seed_default_local_user(
-                    application.state.rag_repo,
-                    user_id=resolved_settings.default_user_id,
-                    cefr_band=resolved_settings.default_cefr_band,
-                    user_timezone=resolved_settings.default_timezone,
-                    embedding_provider=resolved_embeddings,
-                    clock=resolved_clock,
-                )
+                if resolved_settings.seed_users_on_startup:
+                    await seed_initial_users(
+                        application.state.rag_repo,
+                        clock=resolved_clock,
+                        settings=resolved_settings,
+                    )
                 application.state.database_mode = "in_memory"
                 application.state.vector_indexes_ready = False
-        elif use_in_memory_repo and rag_repo is None:
-            await seed_default_local_user(
+                await ensure_seed_music_catalog(application.state.music_repo)
+        elif use_in_memory_repo and rag_repo is None and resolved_settings.seed_users_on_startup:
+            await seed_initial_users(
                 application.state.rag_repo,
-                user_id=resolved_settings.default_user_id,
-                cefr_band=resolved_settings.default_cefr_band,
-                user_timezone=resolved_settings.default_timezone,
-                embedding_provider=resolved_embeddings,
                 clock=resolved_clock,
+                settings=resolved_settings,
             )
+            await ensure_seed_music_catalog(application.state.music_repo)
 
         try:
             yield
@@ -145,8 +166,11 @@ def create_app(
     application.state.clock = resolved_clock
     application.state.embeddings = resolved_embeddings
     application.state.gemini_client = resolved_gemini
+    application.state.youtube_client = resolved_youtube
+    application.state.lrclib_client = resolved_lrclib
     application.state.fsrs_adapter = resolved_fsrs
     application.state.rag_repo = initial_repo
+    application.state.music_repo = initial_music_repo
     application.state.database_mode = "in_memory"
     application.state.vector_indexes_ready = False
 
@@ -177,9 +201,12 @@ def create_app(
             },
         )
 
+    application.include_router(auth_router)
+    application.include_router(cefr_router)
     application.include_router(session_router)
     application.include_router(feedback_router)
     application.include_router(noticing_router)
+    application.include_router(music_router)
     application.include_router(telemetry_router)
 
     return application

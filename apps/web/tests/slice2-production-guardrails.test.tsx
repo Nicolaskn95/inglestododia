@@ -103,6 +103,12 @@ const SAMPLE_SCENARIO: ProductionScenarioDTO = {
 
 function createMockApiClient(overrides?: Partial<ApiClientPort>): ApiClientPort {
   return {
+    login: vi.fn(),
+    logout: vi.fn(),
+    fetchMe: vi.fn(),
+    updatePreferences: vi.fn(),
+    submitCefrOnboarding: vi.fn(),
+    fetchLatestCefrAssessment: vi.fn(),
     fetchHomeDashboard: vi.fn(),
     createSession: vi.fn(),
     fetchSession: vi.fn(),

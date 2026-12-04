@@ -1,5 +1,6 @@
 import {
   DURATION_OPTIONS,
+  TAB_DURATION_OPTIONS,
   type CreateSessionRequest,
   type DurationMinutes,
   type Modality,
@@ -73,11 +74,19 @@ export function getAllowedTracksForMode(
  */
 export function validateSessionSetup(
   input: CreateSessionRequest,
+  options?: { readonly allowMicroDuration?: boolean },
 ): SessionSetupValidationResult {
-  if (!DURATION_OPTIONS.includes(input.duration_minutes)) {
+  const allowMicroDuration = options?.allowMicroDuration ?? false;
+  const allowedDurations = allowMicroDuration
+    ? TAB_DURATION_OPTIONS
+    : DURATION_OPTIONS;
+
+  if (!allowedDurations.includes(input.duration_minutes)) {
     return {
       valid: false,
-      error: "Selecione uma duração válida: 10, 15, 20 ou 30 minutos.",
+      error: allowMicroDuration
+        ? "Selecione uma duração válida: 5, 10, 15, 20 ou 30 minutos."
+        : "Selecione uma duração válida: 10, 15, 20 ou 30 minutos.",
     };
   }
 
@@ -129,6 +138,8 @@ export function validateSessionSetup(
 
 export function estimateSessionXp(durationMinutes: DurationMinutes): number {
   switch (durationMinutes) {
+    case 5:
+      return 20;
     case 10:
       return 30;
     case 15:

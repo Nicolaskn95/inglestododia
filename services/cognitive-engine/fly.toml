@@ -15,8 +15,9 @@ primary_region = "gru"
   GEMINI_THINKING_LEVEL = "minimal"
   GEMINI_EMBEDDING_MODEL = "gemini-embedding-001"
   GEMINI_TTS_MODEL = "gemini-3.8-flash-lite-tts"
-  DEFAULT_CEFR_BAND = "B2"
   DEFAULT_TIMEZONE = "America/Sao_Paulo"
+  JWT_ALGORITHM = "HS256"
+  SEED_USERS_ON_STARTUP = "true"
 
 [http_service]
   internal_port = 8000

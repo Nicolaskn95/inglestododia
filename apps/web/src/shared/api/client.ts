@@ -1,23 +1,51 @@
+import {
+  clearStoredAuthToken,
+  notifyUnauthorized,
+  readStoredAuthToken,
+} from "@/features/auth/token-storage";
 import type {
+  AuthTokenResponse,
+  CefrAssessmentRequest,
+  CefrOnboardingResponse,
   CompleteSessionRequest,
   CreateSessionRequest,
   DailyDiagnosticSummaryResponse,
   FeedbackTurnResponse,
   HomeDashboardResponse,
+  LoginRequest,
+  LogoutResponse,
+  MusicAttemptRequest,
+  MusicAttemptResponse,
+  MusicCatalogResponse,
+  MusicCurateRequest,
+  MusicCurateResponse,
+  MusicPracticeRequest,
+  MusicPracticeResponse,
+  MusicSearchRequest,
+  MusicSearchResponse,
   NoticingActivateResponse,
   NoticingConfirmRequest,
   NoticingConfirmResponse,
   ProductionTurnResponse,
   ProductionTurnTextRequest,
   SessionBootstrapResponse,
+  SkipCefrOnboardingRequest,
   SubmitFeedbackAttemptRequest,
   TelemetryOverviewResponse,
   TtsSynthesizeRequest,
+  UpdatePreferencesRequest,
+  UserSessionDTO,
   WarmupEvaluationResponse,
   WarmupSubmitRequest,
 } from "./contracts";
 
-export type ApiErrorKind = "validation" | "not_found" | "server" | "network";
+export type ApiErrorKind =
+  | "validation"
+  | "unauthorized"
+  | "forbidden"
+  | "not_found"
+  | "server"
+  | "network";
 
 export interface ApiClientErrorInit {
   readonly status: number;
@@ -47,9 +75,37 @@ export interface ApiRequestOptions {
   readonly baseUrl?: string;
   readonly signal?: AbortSignal;
   readonly fetcher?: typeof fetch;
+  readonly getAuthToken?: () => string | null;
+  readonly onUnauthorized?: () => void;
+  readonly skipAuth?: boolean;
 }
 
 export interface ApiClientPort {
+  login(
+    req: LoginRequest,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<AuthTokenResponse>;
+  logout(
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<LogoutResponse>;
+  fetchMe(
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<UserSessionDTO>;
+  updatePreferences(
+    req: UpdatePreferencesRequest,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<UserSessionDTO>;
+  submitCefrOnboarding(
+    req: CefrAssessmentRequest,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<CefrOnboardingResponse>;
+  fetchLatestCefrAssessment(
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<CefrOnboardingResponse>;
+  skipCefrOnboarding?(
+    req?: SkipCefrOnboardingRequest,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<UserSessionDTO>;
   fetchHomeDashboard(options?: Pick<ApiRequestOptions, "signal">): Promise<HomeDashboardResponse>;
   createSession(
     req: CreateSessionRequest,
@@ -112,6 +168,27 @@ export interface ApiClientPort {
     windowDays?: number,
     options?: Pick<ApiRequestOptions, "signal">,
   ): Promise<TelemetryOverviewResponse>;
+  fetchMusicCatalog?(
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<MusicCatalogResponse>;
+  searchMusicVideos?(
+    req: MusicSearchRequest,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<MusicSearchResponse>;
+  curateMusicTrack?(
+    req: MusicCurateRequest,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<MusicCurateResponse>;
+  submitMusicAttempt?(
+    excerptId: string,
+    req: MusicAttemptRequest,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<MusicAttemptResponse>;
+  submitMusicPractice?(
+    excerptId: string,
+    req: MusicPracticeRequest,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<MusicPracticeResponse>;
 }
 
 const DEFAULT_API_URL = "http://localhost:8000";
@@ -194,6 +271,12 @@ function classifyHttpError(status: number): ApiErrorKind {
   if (status === 422 || status === 400) {
     return "validation";
   }
+  if (status === 401) {
+    return "unauthorized";
+  }
+  if (status === 403) {
+    return "forbidden";
+  }
   if (status === 404) {
     return "not_found";
   }
@@ -214,11 +297,15 @@ async function parseJsonSafe(response: Response): Promise<unknown> {
 
 function buildHttpApiError(status: number, parsedPayload: unknown): ApiClientError {
   const fallback =
-    status === 422
-      ? "Os dados enviados para a sessão não passaram na validação pedagógica (HTTP 422)."
-      : status === 404
-        ? "Recurso não encontrado no motor cognitivo."
-        : `Erro inesperado no motor cognitivo (HTTP ${status}).`;
+    status === 401
+      ? "Sessão expirada ou credenciais inválidas. Faça login novamente."
+      : status === 403
+        ? "Acesso restrito. Conclua o nivelamento CEFR inicial para continuar."
+        : status === 422
+          ? "Os dados enviados para a sessão não passaram na validação pedagógica (HTTP 422)."
+          : status === 404
+            ? "Recurso não encontrado no motor cognitivo."
+            : `Erro inesperado no motor cognitivo (HTTP ${status}).`;
 
   const extracted = extractFastApiError(parsedPayload, fallback);
   return new ApiClientError({
@@ -228,6 +315,33 @@ function buildHttpApiError(status: number, parsedPayload: unknown): ApiClientErr
     code: extracted.code,
     detail: parsedPayload,
   });
+}
+
+function buildAuthHeaders(options?: ApiRequestOptions): Record<string, string> {
+  if (options?.skipAuth) {
+    return {};
+  }
+  const token = (options?.getAuthToken ?? readStoredAuthToken)();
+  if (!token) {
+    return {};
+  }
+  return { Authorization: `Bearer ${token}` };
+}
+
+function handleUnauthorizedResponse(
+  path: string,
+  status: number,
+  options?: ApiRequestOptions,
+): void {
+  if (status !== 401 || options?.skipAuth || path === "/api/v1/auth/login") {
+    return;
+  }
+  clearStoredAuthToken();
+  if (options?.onUnauthorized) {
+    options.onUnauthorized();
+  } else {
+    notifyUnauthorized();
+  }
 }
 
 async function executeFetch(
@@ -266,6 +380,7 @@ async function requestJson<T>(
   const headers: Record<string, string> = {
     Accept: "application/json",
     ...(init.body !== undefined && !isFormData ? { "Content-Type": "application/json" } : {}),
+    ...buildAuthHeaders(options),
   };
 
   const response = await executeFetch(
@@ -280,6 +395,7 @@ async function requestJson<T>(
   const parsedPayload = await parseJsonSafe(response);
 
   if (!response.ok) {
+    handleUnauthorizedResponse(path, response.status, options);
     throw buildHttpApiError(response.status, parsedPayload);
   }
 
@@ -294,6 +410,7 @@ async function requestBlob(
   const headers: Record<string, string> = {
     Accept: "audio/wav, audio/*;q=0.9, application/json;q=0.5",
     ...(init.body !== undefined ? { "Content-Type": "application/json" } : {}),
+    ...buildAuthHeaders(options),
   };
 
   const response = await executeFetch(
@@ -306,6 +423,7 @@ async function requestBlob(
   );
 
   if (!response.ok) {
+    handleUnauthorizedResponse(path, response.status, options);
     const parsedPayload = await parseJsonSafe(response);
     throw buildHttpApiError(response.status, parsedPayload);
   }
@@ -313,10 +431,74 @@ async function requestBlob(
   return response.blob();
 }
 
-export function createApiClient(
-  config?: Pick<ApiRequestOptions, "baseUrl" | "fetcher">,
-): ApiClientPort {
+export type ApiClientConfig = Pick<ApiRequestOptions, "baseUrl" | "fetcher"> & {
+  readonly getAuthToken?: () => string | null;
+  readonly onUnauthorized?: () => void;
+};
+
+export function createApiClient(config?: ApiClientConfig): ApiClientPort {
   return {
+    login(req, options) {
+      return requestJson<AuthTokenResponse>(
+        "/api/v1/auth/login",
+        {
+          method: "POST",
+          body: JSON.stringify(req),
+        },
+        { ...config, signal: options?.signal, skipAuth: true },
+      );
+    },
+    logout(options) {
+      return requestJson<LogoutResponse>(
+        "/api/v1/auth/logout",
+        { method: "POST" },
+        { ...config, signal: options?.signal },
+      );
+    },
+    fetchMe(options) {
+      return requestJson<UserSessionDTO>(
+        "/api/v1/auth/me",
+        { method: "GET", cache: "no-store" },
+        { ...config, signal: options?.signal },
+      );
+    },
+    updatePreferences(req, options) {
+      return requestJson<UserSessionDTO>(
+        "/api/v1/auth/preferences",
+        {
+          method: "PATCH",
+          body: JSON.stringify(req),
+        },
+        { ...config, signal: options?.signal },
+      );
+    },
+    submitCefrOnboarding(req, options) {
+      return requestJson<CefrOnboardingResponse>(
+        "/api/v1/onboarding/cefr",
+        {
+          method: "POST",
+          body: JSON.stringify(req),
+        },
+        { ...config, signal: options?.signal },
+      );
+    },
+    fetchLatestCefrAssessment(options) {
+      return requestJson<CefrOnboardingResponse>(
+        "/api/v1/onboarding/cefr/latest",
+        { method: "GET", cache: "no-store" },
+        { ...config, signal: options?.signal },
+      );
+    },
+    skipCefrOnboarding(req, options) {
+      return requestJson<UserSessionDTO>(
+        "/api/v1/onboarding/cefr/skip",
+        {
+          method: "POST",
+          body: JSON.stringify(req ?? {}),
+        },
+        { ...config, signal: options?.signal },
+      );
+    },
     fetchHomeDashboard(options) {
       return requestJson<HomeDashboardResponse>(
         "/api/v1/dashboard/home",
@@ -458,6 +640,55 @@ export function createApiClient(
         { ...config, signal: options?.signal },
       );
     },
+    fetchMusicCatalog(options) {
+      return requestJson<MusicCatalogResponse>(
+        "/api/v1/music/catalog",
+        { method: "GET", cache: "no-store" },
+        { ...config, signal: options?.signal },
+      );
+    },
+    searchMusicVideos(req, options) {
+      return requestJson<MusicSearchResponse>(
+        "/api/v1/music/search",
+        {
+          method: "POST",
+          body: JSON.stringify(req),
+        },
+        { ...config, signal: options?.signal },
+      );
+    },
+    curateMusicTrack(req, options) {
+      return requestJson<MusicCurateResponse>(
+        "/api/v1/music/curate",
+        {
+          method: "POST",
+          body: JSON.stringify(req),
+        },
+        { ...config, signal: options?.signal },
+      );
+    },
+    submitMusicAttempt(excerptId, req, options) {
+      const encodedId = encodeURIComponent(excerptId);
+      return requestJson<MusicAttemptResponse>(
+        `/api/v1/music/excerpts/${encodedId}/attempt`,
+        {
+          method: "POST",
+          body: JSON.stringify(req),
+        },
+        { ...config, signal: options?.signal },
+      );
+    },
+    submitMusicPractice(excerptId, req, options) {
+      const encodedId = encodeURIComponent(excerptId);
+      return requestJson<MusicPracticeResponse>(
+        `/api/v1/music/excerpts/${encodedId}/practice`,
+        {
+          method: "POST",
+          body: JSON.stringify(req),
+        },
+        { ...config, signal: options?.signal },
+      );
+    },
   };
 }
 
@@ -570,6 +801,64 @@ export async function fetchSessionSummary(
   });
 }
 
+export async function login(
+  req: LoginRequest,
+  options?: ApiRequestOptions,
+): Promise<AuthTokenResponse> {
+  return createApiClient(options).login(req, { signal: options?.signal });
+}
+
+export async function logout(
+  options?: ApiRequestOptions,
+): Promise<LogoutResponse> {
+  return createApiClient(options).logout({ signal: options?.signal });
+}
+
+export async function fetchMe(
+  options?: ApiRequestOptions,
+): Promise<UserSessionDTO> {
+  return createApiClient(options).fetchMe({ signal: options?.signal });
+}
+
+export async function updatePreferences(
+  req: UpdatePreferencesRequest,
+  options?: ApiRequestOptions,
+): Promise<UserSessionDTO> {
+  return createApiClient(options).updatePreferences(req, {
+    signal: options?.signal,
+  });
+}
+
+export async function submitCefrOnboarding(
+  req: CefrAssessmentRequest,
+  options?: ApiRequestOptions,
+): Promise<CefrOnboardingResponse> {
+  return createApiClient(options).submitCefrOnboarding(req, {
+    signal: options?.signal,
+  });
+}
+
+export async function fetchLatestCefrAssessment(
+  options?: ApiRequestOptions,
+): Promise<CefrOnboardingResponse> {
+  return createApiClient(options).fetchLatestCefrAssessment({
+    signal: options?.signal,
+  });
+}
+
+export async function skipCefrOnboarding(
+  req?: SkipCefrOnboardingRequest,
+  options?: ApiRequestOptions,
+): Promise<UserSessionDTO> {
+  const client = createApiClient(options);
+  if (!client.skipCefrOnboarding) {
+    throw new Error("skipCefrOnboarding is not implemented on API client.");
+  }
+  return client.skipCefrOnboarding(req, {
+    signal: options?.signal,
+  });
+}
+
 export async function fetchTelemetryOverview(
   windowDays = 30,
   options?: ApiRequestOptions,
@@ -577,4 +866,60 @@ export async function fetchTelemetryOverview(
   return createApiClient(options).fetchTelemetryOverview(windowDays, {
     signal: options?.signal,
   });
+}
+
+export async function fetchMusicCatalog(
+  options?: ApiRequestOptions,
+): Promise<MusicCatalogResponse> {
+  const client = createApiClient(options);
+  if (!client.fetchMusicCatalog) {
+    throw new Error("fetchMusicCatalog is not implemented.");
+  }
+  return client.fetchMusicCatalog({ signal: options?.signal });
+}
+
+export async function searchMusicVideos(
+  req: MusicSearchRequest,
+  options?: ApiRequestOptions,
+): Promise<MusicSearchResponse> {
+  const client = createApiClient(options);
+  if (!client.searchMusicVideos) {
+    throw new Error("searchMusicVideos is not implemented.");
+  }
+  return client.searchMusicVideos(req, { signal: options?.signal });
+}
+
+export async function curateMusicTrack(
+  req: MusicCurateRequest,
+  options?: ApiRequestOptions,
+): Promise<MusicCurateResponse> {
+  const client = createApiClient(options);
+  if (!client.curateMusicTrack) {
+    throw new Error("curateMusicTrack is not implemented.");
+  }
+  return client.curateMusicTrack(req, { signal: options?.signal });
+}
+
+export async function submitMusicAttempt(
+  excerptId: string,
+  req: MusicAttemptRequest,
+  options?: ApiRequestOptions,
+): Promise<MusicAttemptResponse> {
+  const client = createApiClient(options);
+  if (!client.submitMusicAttempt) {
+    throw new Error("submitMusicAttempt is not implemented.");
+  }
+  return client.submitMusicAttempt(excerptId, req, { signal: options?.signal });
+}
+
+export async function submitMusicPractice(
+  excerptId: string,
+  req: MusicPracticeRequest,
+  options?: ApiRequestOptions,
+): Promise<MusicPracticeResponse> {
+  const client = createApiClient(options);
+  if (!client.submitMusicPractice) {
+    throw new Error("submitMusicPractice is not implemented.");
+  }
+  return client.submitMusicPractice(excerptId, req, { signal: options?.signal });
 }

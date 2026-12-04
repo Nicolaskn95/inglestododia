@@ -13,6 +13,10 @@ from features.fsrs_scheduler.scheduler_port import FSRSSchedulerPort
 from features.fsrs_scheduler.service import FSRSSchedulerService
 from features.memory_rag.noticing_engine import NoticingEngine
 from features.memory_rag.repository import MemoryRAGRepositoryPort
+from features.music_immersion.lrclib_client import HttpLrclibClient, LrclibClientPort
+from features.music_immersion.repository import MusicRepositoryPort
+from features.music_immersion.service import MusicImmersionService
+from features.music_immersion.youtube_client import YouTubeClientPort, YouTubeDataApiClient
 from features.session_orch.service import SessionOrchestrationService
 from features.telemetry.service import TelemetryService
 
@@ -27,6 +31,16 @@ def build_default_gemini_client(settings: Settings) -> GeminiPort:
             thinking_level=settings.gemini_thinking_level,
         )
     return StubGeminiClient()
+
+
+def build_default_youtube_client(settings: Settings) -> YouTubeClientPort:
+    """Instantiate YouTubeDataApiClient using configured optional YOUTUBE_API_KEY."""
+    return YouTubeDataApiClient(api_key=settings.youtube_api_key)
+
+
+def build_default_lrclib_client(settings: Settings) -> LrclibClientPort:
+    """Instantiate HttpLrclibClient with configured User-Agent header."""
+    return HttpLrclibClient(user_agent=settings.lrclib_user_agent)
 
 
 def get_rag_repo(request: Request) -> MemoryRAGRepositoryPort:
@@ -118,18 +132,62 @@ def get_telemetry_service(
     return TelemetryService(repository=rag_repo, clock=clock)
 
 
+def get_music_repo(request: Request) -> MusicRepositoryPort:
+    """Resolve the active MusicRepositoryPort from FastAPI app state."""
+    return request.app.state.music_repo
+
+
+def get_youtube_client(request: Request) -> YouTubeClientPort:
+    """Resolve the active YouTubeClientPort from FastAPI app state."""
+    return request.app.state.youtube_client
+
+
+def get_lrclib_client(request: Request) -> LrclibClientPort:
+    """Resolve the active LrclibClientPort from FastAPI app state."""
+    return request.app.state.lrclib_client
+
+
+def get_music_service(
+    music_repo: MusicRepositoryPort = Depends(get_music_repo),
+    rag_repo: MemoryRAGRepositoryPort = Depends(get_rag_repo),
+    embeddings: EmbeddingPort = Depends(get_embeddings),
+    gemini_client: GeminiPort = Depends(get_gemini_client),
+    youtube_client: YouTubeClientPort = Depends(get_youtube_client),
+    lrclib_client: LrclibClientPort = Depends(get_lrclib_client),
+    fsrs_service: FSRSSchedulerService = Depends(get_fsrs_service),
+    clock: ClockPort = Depends(get_clock),
+) -> MusicImmersionService:
+    """Compose MusicImmersionService with YouTube, LRCLIB, Gemini, and FSRS."""
+    return MusicImmersionService(
+        music_repo=music_repo,
+        rag_repo=rag_repo,
+        embedding_provider=embeddings,
+        gemini_client=gemini_client,
+        youtube_client=youtube_client,
+        lrclib_client=lrclib_client,
+        fsrs_service=fsrs_service,
+        clock=clock,
+    )
+
+
 __all__ = [
     "Settings",
     "build_default_gemini_client",
+    "build_default_lrclib_client",
+    "build_default_youtube_client",
     "get_clock",
     "get_embeddings",
     "get_feedback_state_machine",
     "get_fsrs_adapter",
     "get_fsrs_service",
     "get_gemini_client",
+    "get_lrclib_client",
+    "get_music_repo",
+    "get_music_service",
     "get_noticing_engine",
     "get_rag_repo",
     "get_session_service",
     "get_settings",
     "get_telemetry_service",
+    "get_youtube_client",
 ]

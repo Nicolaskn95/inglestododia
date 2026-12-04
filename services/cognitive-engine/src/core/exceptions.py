@@ -62,3 +62,24 @@ class ResourceNotFoundError(CognitiveEngineError):
 
     default_code: str = "RESOURCE_NOT_FOUND"
     status_code: int = 404
+
+
+class AuthenticationError(CognitiveEngineError):
+    """Raised when credentials or Bearer JWT tokens are missing, invalid, or expired."""
+
+    default_code: str = "AUTH_INVALID_CREDENTIALS"
+    status_code: int = 401
+
+
+class OnboardingRequiredError(CognitiveEngineError):
+    """Raised when a user accesses learning endpoints before completing CEFR onboarding."""
+
+    default_code: str = "ONBOARDING_REQUIRED"
+    status_code: int = 403
+
+
+class ExternalServiceError(CognitiveEngineError):
+    """Raised when an upstream integration (YouTube API, Gemini, LRCLIB) fails."""
+
+    default_code: str = "EXTERNAL_SERVICE_ERROR"
+    status_code: int = 502

@@ -14,6 +14,7 @@ from features.memory_rag.repository import MemoryRAGRepositoryPort
 from features.memory_rag.schemas import UnitType
 from features.session_orch.gamification import build_gamification_snapshot
 from features.session_orch.schemas import Modality, SessionDocument
+from features.session_orch.tab_adaptation import TAB_COMPASSIONATE_GRACE_DAYS
 from features.telemetry.schemas import (
     DailyActiveVolumeDTO,
     MigrationBreakdownDTO,
@@ -58,11 +59,18 @@ class TelemetryService:
         )
         tz = ZoneInfo(user_timezone)
 
+        grace_days = (
+            TAB_COMPASSIONATE_GRACE_DAYS
+            if profile and profile.get("cognitive_profile") == "tab_support"
+            else 0
+        )
+
         raw_gamification = await self._repository.get_gamification(user_id)
         gamification = build_gamification_snapshot(
             raw_gamification,
             now_utc=now_utc,
             user_timezone=user_timezone,
+            streak_grace_days=grace_days,
         )
 
         units = await self._repository.list_learning_units(user_id)

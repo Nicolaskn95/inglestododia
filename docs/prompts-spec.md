@@ -24,6 +24,7 @@ Registro canônico versionado (obrigatório conforme `CLAUDE.md` §7.3). Qualque
 | Finalidade | Modelo Oficial | Configuração Obrigatória |
 | :--- | :--- | :--- |
 | Geração de cenários `i+1` e avaliação multimodal (áudio `.webm`/`.wav` e texto) | `gemini-3.5-flash-lite` (`thinking_level: minimal`, `< 4s` SLA; `GEMINI_MODEL` configurável) | `client.interactions.create(..., response_format={"type": "text", "mime_type": "application/json", "schema": Model.model_json_schema()}, generation_config={"thinking_level": "minimal"})` |
+| Nivelamento inicial CEFR (Onboarding texto/transcrição) | `gemini-3.5-flash-lite` (ou `gemini-4*` via `GEMINI_MODEL`) | `client.interactions.create(..., system_instruction=CEFR_ASSESSMENT_SYSTEM_PROMPT, response_format={"type": "text", "mime_type": "application/json", "schema": CefrEvaluationOutput.model_json_schema()}, generation_config={"thinking_level": ..., "temperature": 0.15})` — `temperature` omitido automaticamente em `gemini-4*` / `3.6+` (que usam `thinking_level="low"`) |
 | Embeddings semânticos de unidades atômicas e tópicos | `gemini-embedding-001` | `client.models.embed_content(..., config=types.EmbedContentConfig(output_dimensionality=768))` |
 | Voz do entrevistador / interlocutor (Speaking Studio — Fatia 2) | `gemini-3.8-flash-lite-tts` | `audio/wav` unário com `annotations=[{"type": "speech_metadata", "style": persona_style}]` |
 
@@ -68,3 +69,111 @@ Registro canônico versionado (obrigatório conforme `CLAUDE.md` §7.3). Qualque
    - `target_correction`: forma natural corrigida (retida no servidor até `attempt_count >= 2`).
    - `contrastive_explanation`: exatamente 1 frase objetiva (`<= 25` palavras) em inglês claro sem tradução literal.
 5. Nas anotações de *Noticing*, marque no máximo `5` spans (`<= 15%` dos tokens) com `structural_tag` puramente estrutural/L2 — **nunca** inclua tradução para o português.
+
+---
+
+## 5. Avaliador de Nivelamento Inicial CEFR (Onboarding — `CEFR_ASSESSMENT_SYSTEM_PROMPT`)
+
+- **Especificação Canônica (Fonte de Verdade):**
+  - *System Instruction:* `docs/levelCEFR/prompt.md`, replicada **byte-a-byte** na constante `CEFR_ASSESSMENT_SYSTEM_PROMPT` (`services/cognitive-engine/src/features/cefr_assessment/prompts.py`).
+  - *Structured Output Schema:* `docs/levelCEFR/JSONSchema.md`, validado por `CefrEvaluationOutput` (`ConfigDict(extra="forbid")`, 8 campos obrigatórios: `cefr_level`, `numeric_score`, `confidence_score`, `word_count`, `criteria_breakdown`, `gating_caps_triggered`, `detected_errors`, `next_focus_pt`).
+- **Parâmetros por Família de Modelo (`GeminiInteractionsClient._create_structured_sync`):**
+  - **`gemini-3.5-*` (ex.: `gemini-3.5-flash-lite`):** envia `temperature=0.15` + `thinking_level` configurado (`"minimal"` por padrão) em `generation_config`.
+  - **`gemini-4*` e `gemini-3.6*` / `gemini-3.7*` / `gemini-3.8*`:** omite `temperature` (depreciado/ignorado pela família 4 / 3.6+, evitando warnings de header) e ajusta `thinking_level="minimal"` para `thinking_level="low"`.
+- **Regras de Modalidade & Pós-Calibração Anti-Inflação (`CefrAssessmentService`):**
+  - `input_modality`: `"text"` avalia pontuação, ortografia e registro; `"audio_transcript"` não penaliza capitalização ou ausência de pontuação de ASR.
+  - Pós-calibração determinística no backend sobre `user_response`:
+    - `word_count < 20`: limita `cefr_level` ao teto `"B1"` (`numeric_score <= 59`), `confidence_score <= 0.40` e registra o motivo em `gating_caps_triggered`.
+    - `20 <= word_count <= 49`: limita `confidence_score` ao intervalo `[0.45, 0.70]`.
+    - `word_count >= 50`: limita `confidence_score` ao intervalo `[0.75, 0.95]`.
+  - Cada item válido de `detected_errors` é vetorizado e deduplicado (`min_cosine=0.92`) em `learning_units` como `ErrorNode` (`origin_mode="cefr_onboarding"`, `memory_stage="declarative"`, `feedback_state="detected"`, `FSRSCardState` inicial), atualizando `cefr_band`, `cefr_profile` e `onboarding_completed=True` no perfil do usuário.
+
+---
+
+## 6. Adendo de Adaptação para Perfil TAB (`cognitive_profile == "tab_support"`)
+
+Especificação canônica das instruções condicionais e parâmetros enviados à Gemini API quando `user.cognitive_profile == "tab_support"` (`docs/pedagogy-engine.md` §6; implementação em `core/gemini_client.py` e `features/session_orch/tab_adaptation.py`). Este adendo **não** altera `CEFR_ASSESSMENT_SYSTEM_PROMPT` (§5) no fluxo de onboarding (a escolha do perfil ocorre pós-CEFR) e nunca expõe termos psiquiátricos ou diagnósticos clínicos na interface ou nas saídas ao aprendiz (Chau et al., 2026).
+
+### 6.1 Contrato `TabPromptContext` e Parâmetros Dinâmicos Injetados
+
+Quando `cognitive_profile == "tab_support"`, `build_tab_prompt_context(adaptation)` projeta `TabSessionAdaptationDTO` para `TabPromptContext` (`ConfigDict(extra="forbid")`), passando-o a `generate_production_scenario`, `analyze_production` e `generate_stage1_hint`:
+
+```python
+class TabPromptContext(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    enabled: bool = True
+    energy_mood_state: Literal["low_energy", "stable", "accelerated"] = "stable"
+    single_category_focus: str | None = None
+    sentence_starters: list[str] = Field(default_factory=list)
+```
+
+| Parâmetro de Contexto | Valores Permitidos (`tab_support`) | Origem / Regra Determinística |
+| :--- | :--- | :--- |
+| `cognitive_profile` | `"tab_support"` | `PATCH /api/v1/auth/preferences` (opt-in pós-CEFR) |
+| `energy_mood_state` | `"low_energy" \| "stable" \| "accelerated"` | `CreateSessionRequest.energy_mood_state` (check-in pré-sessão) |
+| `duration_minutes` | `5 \| 10 \| 15 \| 20 \| 30` | Suporta micro-sessão `5 min` (`60s / 180s / 60s`) |
+| `single_category_focus` | `str \| None` (1 categoria predominante) | Saída de `apply_single_category_blocking()` (`max 2` alvos da mesma categoria) |
+| `sentence_starters` | `list[str]` (`2–3` iniciadores concretos) | Saída de `build_sentence_starters()` ancorada no foco ou trilha |
+| `semantic_clusters` | Até `3` `TabSemanticClusterDTO` (`<= 4` itens/grupo) | Saída de `build_semantic_clusters()` (Sweller, 2017; Ha et al., 2012) |
+| `pacing_guard_active` | `true \| false` | `true` se `energy_mood_state == "accelerated"` OR `sessions_today >= 2` |
+| `max_new_units_today` | `4` (ou `0` se `pacing_guard_active`) | `TAB_MAX_NEW_UNITS_PER_DAY = 4` (Ha et al., 2012 `Trial 1 = 5.08`) |
+| `allow_gentle_recast` | `true` (`low_energy`) \| `false` (`stable`/`accelerated`) | Libera `detected → recast_shown` condicional com `supportive_note_pt` e `word_bank_cues` |
+| `ignore_latency_penalties` | `true` | Isenta latência/hesitação oral (`speaking`) e latência escrita (`writing`) no FSRS |
+
+### 6.2 Bloco Injetado nas *System Instructions* (`_append_tab_system_instruction`)
+
+Quando `tab_context is not None and tab_context.enabled`, `_append_tab_system_instruction(base_instruction, tab_context)` anexa dinamicamente à *system instruction* base (§3 e §4) o bloco abaixo:
+
+```text
+### COGNITIVE ACCESSIBILITY (TAB SUPPORT)
+- Energy/mood state: {tab_context.energy_mood_state}.
+- Single focus for this block: {focus_text}.
+- Optional sentence starters: {starters_text}.
+- Use plain language and short single-clause questions (one question per turn).
+- Keep strictly 1 focus per block; avoid multi-part nested questions.
+- Maintain a warm, welcoming tone that normalizes lexical blocking or pauses and encourages paraphrasing or circumlocution with simpler words.
+```
+
+### 6.3 Diretrizes Pedagógicas por Papel (Interlocutor Bloco 2 vs. Avaliador Bloco 3)
+
+1. **Interlocutor & Gerador de Cenário `i+1` (Bloco 2):**
+   - ***Plain Language* e Zero Redundância (Chau et al., 2026; Sweller, 2017):** Sentenças curtas em cláusula única; exatamente **1 pergunta por turno**, proibindo perguntas compostas/aninhadas.
+   - ***Single-Category Blocking* e Iniciação Verbal (Sakın et al., 2026):** Manter estritamente `1` único foco (`single_category_focus`) por bloco, oferecendo os `sentence_starters` de apoio e agrupamentos semânticos de `3–4` expressões antes de cobrar produção livre.
+   - **Decomposição em Passos (*Step-by-Step Scaffolding* — Veeh et al., 2017):** Quebrar narrativas STAR (`hr_interview`) ou decisões de arquitetura (`tech_interview`) em passos sequenciais de no máximo `3–4` elementos informacionais.
+   - **Normalização de Bloqueio Lexical & Paráfrase (Chau et al., 2026; Veeh et al., 2017):** Encorajar explicitamente circunlocução e paráfrase em palavras simples quando houver bloqueio (*"trouble finding words"*), com estilo de interlocutor calmo e baixa exposição social.
+   - **Trava Anti-Hipomania (`pacing_guard_active == true`):** Como `apply_single_category_blocking` devolve `[]` (`target_items = []`) e `max_new_units_today = 0`, restringir o cenário exclusivamente ao pool consolidado (`consolidated_items`), sem introduzir estruturas inéditas nem desafios aceleradores.
+
+2. **Avaliador Multimodal & Pistas Corretivas (Bloco 3 — Complemento a `EVALUATOR_SYSTEM_PROMPT_V1`):**
+   - **Qualidade Semântica acima de Contagem Bruta e Velocidade (Sakın et al., 2026; Veeh et al., 2017):** Transcrever hesitações (`uh`, `um`) apenas para telemetria passiva; não classificar pausas ou frases mais curtas como erro quando a equivalência conceitual (Chau et al., 2026) estiver preservada.
+   - **Normalização & Proibição de Supergeneralização (Veeh et al., 2017; Rotenberg et al., 2025):** Em `generate_stage1_hint`, `analyze_production` e `supportive_note_pt`, adotar tom acolhedor sem afirmações absolutistas (*"always"*, *"never"*, *"basic mistake"*).
+   - **Preservação do `HintLeakGuard` em `stable`/`accelerated`:** Em `allow_gentle_recast == False`, `hint_prompt`, `supportive_note_pt` e `word_bank_cues` passam obrigatoriamente pelo filtro anti-vazamento contra `target_correction` (proibido vazar a forma-alvo ou incluir tradução direta PT-BR, mantendo `NoticingAnnotationBatch.allow_direct_translation == False`).
+
+### 6.4 Matriz de Overrides de Prompt por Estado (`standard` vs. `tab_support`)
+
+| Dimensão | `standard` (Padrão) | `tab_support` (`stable`) | `tab_support` (`low_energy`) | `tab_support` (`accelerated` / `>=2` sessões) |
+| :--- | :---: | :---: | :---: | :---: |
+| **Durações permitidas (`min`)** | `10, 15, 20, 30` | **`5, 10, 15, 20, 30`** | **`5, 10, 15, 20, 30`** | **`5, 10, 15, 20, 30`** |
+| **Piso de sessão válida (speaking / writing)** | `60s` / `50` palavras | `60s` / `50` (`20s` / `35` em `5 min`) | **`20s` / `35` palavras** | `60s` / `50` (`20s` / `35` em `5 min`) |
+| **Alvos `+1` bloqueados (`apply_single_category_blocking`)** | Até `3` categorias distintas | **`<= 2` itens de `1` categoria** | **`<= 2` itens de `1` categoria** | **`0` alvos novos (`[]`)** |
+| **Teto de novos itens/dia (`AtomicIngestionPipeline`)** | `6` | **`4`** | **`4`** | **`0` (`pacing_guard_active`)** |
+| **Etapa 1 do Feedback (`dispatch_stage1_prompt`)** | `Prompt` padrão | **`Prompt` + `supportive_note_pt` + `word_bank_cues`** | ***Recast* gentil imediato (`allow_gentle_recast=True`)** | `Prompt` leve + `supportive_note_pt` (`0` novos) |
+| **Penalidade FSRS por latência (`ignore_latency_penalties`)** | `False` | **`True`** | **`True`** | **`True`** |
+| **Grace period do *Streak* (`streak_grace_days`)** | `0` dias | **`3` dias** | **`3` dias** | **`3` dias** |
+
+---
+
+## 7. Curadoria Musical "Detetive de Contexto" & Focus on Form (`MUSIC_EXCERPT_CURATOR_PROMPT`)
+
+Especificação do modo **Treino com Música** (`features/music_immersion/`, documentado cientificamente em `docs/research/music-neuroscience-sla.md`).
+
+### 7.1 Diretrizes Pedagógicas Invioláveis
+1. **Seleção do Alvo:** Escolher `1` expressão idiomática, *phrasal verb*, gíria ou colocação natural inferível pelo contexto narrativo/emocional do trecho (evitar palavras isoladas básicas como `"love"`/`"happy"` ou metáforas indecifráveis).
+2. **Desafio de Inferência (*Generation Effect*):** `1` pergunta objetiva e `3` alternativas plausíveis (1 correta contextualmente + 2 distratores armadilha, ex.: tradução literal ao pé da letra). O backend embaralha determinísticamente a ordem das alternativas recalculando `correctIndex`.
+3. ***Focus on Form* & Fala Cantada:** `formNote` curto (máximo 2 frases) + lista `spokenToStandard` apontando contrações/fala conectada presentes no trecho (`"gonna" → "going to"`, `"wanna" → "want to"`, `"ain't"`, `"'cause"`).
+4. **Janela Temporal (`6–15 s`):** `startSeconds = firstLine.time - 2`, `endSeconds = lastLine.time + 2`, clampados deterministicamente no intervalo `6 <= (endSeconds - startSeconds) <= 15` dentro da duração da faixa.
+
+### 7.2 Contrato Structured Output (`MusicCurationOutput`)
+- **Modelo / API:** `GeminiInteractionsClient` (`interactions.create` com `response_format` JSON schema derivado de Pydantic `MusicCurationOutput`).
+- **Schema:** `selectedExcerpts[]` contendo `startSeconds`, `endSeconds`, `lines[{time, text}]`, `target{phrase, type, register, spokenToStandard[{spoken, standard}]}`, `detectiveChallenge{question, options[3], correctIndex, contextClue, formNote}`.
+- **Adaptação por CEFR e TAB:** Quando `cefr_band in {"A1", "A2"}` ou `tab_context.enabled == True`, priorizar trechos de `2–4` linhas com pistas contextuais transparentes, perguntas em português acessível e zero metalinguagem obscura em `formNote`.

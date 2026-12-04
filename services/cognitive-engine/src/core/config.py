@@ -28,9 +28,17 @@ class Settings(BaseSettings):
     gemini_thinking_level: str = "minimal"
     gemini_embedding_model: str = "gemini-embedding-001"
     gemini_tts_model: str = "gemini-3.8-flash-lite-tts"
+    youtube_api_key: str = ""
+    lrclib_user_agent: str = "InglesTodoDia/1.0 (https://github.com/local/inglestododia)"
     default_user_id: UUID = UUID("00000000-0000-4000-8000-000000000001")
     default_cefr_band: str = "B2"
     default_timezone: str = "America/Sao_Paulo"
+    jwt_secret_key: str = "dev-insecure-jwt-secret-change-in-production"
+    jwt_algorithm: str = "HS256"
+    jwt_access_token_ttl_seconds: int = 60 * 60 * 24 * 7
+    seed_users_on_startup: bool = True
+    seed_nicolas_password: str = ""
+    seed_flavia_password: str = ""
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
 
     @field_validator("gemini_thinking_level")

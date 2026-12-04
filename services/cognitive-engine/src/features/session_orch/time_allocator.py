@@ -6,15 +6,21 @@ from typing import Literal
 
 from features.session_orch.schemas import TimeAllocation
 
-ALLOWED_DURATIONS: frozenset[int] = frozenset({10, 15, 20, 30})
+STANDARD_ALLOWED_DURATIONS: frozenset[int] = frozenset({10, 15, 20, 30})
+TAB_ALLOWED_DURATIONS: frozenset[int] = frozenset({5, 10, 15, 20, 30})
+ALLOWED_DURATIONS: frozenset[int] = STANDARD_ALLOWED_DURATIONS
 
 
-def allocate_session_time(duration_minutes: Literal[10, 15, 20, 30]) -> TimeAllocation:
-    """Slice a 10, 15, 20, or 30-minute session into 20% warmup / 60% production / 20% feedback."""
-    if duration_minutes not in ALLOWED_DURATIONS:
+def allocate_session_time(
+    duration_minutes: Literal[5, 10, 15, 20, 30],
+    *,
+    allow_micro_duration: bool = False,
+) -> TimeAllocation:
+    """Slice a session into 20% warmup / 60% production / 20% feedback."""
+    allowed = TAB_ALLOWED_DURATIONS if allow_micro_duration else STANDARD_ALLOWED_DURATIONS
+    if duration_minutes not in allowed:
         raise ValueError(
-            f"Unsupported session duration '{duration_minutes}'. "
-            f"Allowed values: {sorted(ALLOWED_DURATIONS)}."
+            f"Unsupported session duration '{duration_minutes}'. Allowed values: {sorted(allowed)}."
         )
 
     total_seconds = duration_minutes * 60

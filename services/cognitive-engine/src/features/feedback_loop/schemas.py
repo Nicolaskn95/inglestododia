@@ -57,6 +57,8 @@ class Stage1PromptResponse(BaseModel):
     error_category: str
     hint_type: AllowedHintType
     hint_prompt: str
+    supportive_note_pt: str | None = None
+    word_bank_cues: list[str] = Field(default_factory=list)
 
 
 class Stage2RecastResponse(BaseModel):
@@ -73,6 +75,9 @@ class Stage2RecastResponse(BaseModel):
     target_correction: str
     contrastive_explanation: str = Field(max_length=220)
     requires_original_sentence: Literal[True] = True
+    feedback_note: str | None = None
+    supportive_note_pt: str | None = None
+    word_bank_cues: list[str] = Field(default_factory=list)
 
 
 class ReformulationVerifiedResponse(BaseModel):

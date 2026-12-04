@@ -11,6 +11,8 @@ from starlette.datastructures import UploadFile as StarletteUploadFile
 
 from core.config import Settings, get_settings
 from core.dependencies import get_session_service
+from features.auth.dependencies import require_onboarded_user
+from features.auth.schemas import UserDocument
 from features.session_orch.schemas import (
     CompleteSessionRequest,
     CreateSessionRequest,
@@ -66,14 +68,16 @@ async def health_endpoint(request: Request) -> HealthResponse:
     summary="Fetch home dashboard telemetry, streak, due warmup count, and topic preview",
 )
 async def home_dashboard_endpoint(
+    current_user: UserDocument = Depends(require_onboarded_user),
     service: SessionOrchestrationService = Depends(get_session_service),
     settings: Settings = Depends(get_settings),
 ) -> HomeDashboardResponse:
     """Return home screen cognitive progress and quick-setup defaults."""
     return await service.get_home_dashboard(
-        user_id=settings.default_user_id,
-        default_cefr_band=settings.default_cefr_band,
-        default_timezone=settings.default_timezone,
+        user_id=current_user.user_id,
+        default_cefr_band=current_user.cefr_band or settings.default_cefr_band,
+        default_timezone=current_user.timezone,
+        cognitive_profile=current_user.cognitive_profile,
     )
 
 
@@ -85,15 +89,17 @@ async def home_dashboard_endpoint(
 )
 async def create_session_endpoint(
     payload: CreateSessionRequest,
+    current_user: UserDocument = Depends(require_onboarded_user),
     service: SessionOrchestrationService = Depends(get_session_service),
     settings: Settings = Depends(get_settings),
 ) -> SessionBootstrapResponse:
     """Create and persist a new calibrated daily learning or interview session."""
     return await service.create_session(
-        user_id=settings.default_user_id,
+        user_id=current_user.user_id,
         request=payload,
-        default_cefr_band=settings.default_cefr_band,
-        default_timezone=settings.default_timezone,
+        default_cefr_band=current_user.cefr_band or settings.default_cefr_band,
+        default_timezone=current_user.timezone,
+        cognitive_profile=current_user.cognitive_profile,
     )
 
 
@@ -104,12 +110,12 @@ async def create_session_endpoint(
 )
 async def get_session_endpoint(
     session_id: UUID,
+    current_user: UserDocument = Depends(require_onboarded_user),
     service: SessionOrchestrationService = Depends(get_session_service),
-    settings: Settings = Depends(get_settings),
 ) -> SessionBootstrapResponse:
     """Fetch a previously created session."""
     return await service.get_session(
-        user_id=settings.default_user_id,
+        user_id=current_user.user_id,
         session_id=session_id,
     )
 
@@ -123,16 +129,16 @@ async def submit_warmup_item_endpoint(
     session_id: UUID,
     unit_id: UUID,
     payload: WarmupSubmitRequest,
+    current_user: UserDocument = Depends(require_onboarded_user),
     service: SessionOrchestrationService = Depends(get_session_service),
-    settings: Settings = Depends(get_settings),
 ) -> WarmupEvaluationResponse:
     """Evaluate a Block 1 warmup unit, recording FSRS CR review or dispatching Stage 1 prompt."""
     return await service.submit_warmup_item(
-        user_id=settings.default_user_id,
+        user_id=current_user.user_id,
         session_id=session_id,
         unit_id=unit_id,
         request=payload,
-        default_timezone=settings.default_timezone,
+        default_timezone=current_user.timezone,
     )
 
 
@@ -186,8 +192,8 @@ def _parse_form_int(raw: object, *, field_name: str, minimum: int) -> int:
 async def submit_production_turn_endpoint(
     session_id: UUID,
     request: Request,
+    current_user: UserDocument = Depends(require_onboarded_user),
     service: SessionOrchestrationService = Depends(get_session_service),
-    settings: Settings = Depends(get_settings),
 ) -> ProductionTurnResponse:
     """Evaluate a Block 2 speaking or writing turn without leaking Stage 1 target corrections."""
     content_type = request.headers.get("content-type", "").lower()
@@ -230,7 +236,7 @@ async def submit_production_turn_endpoint(
         )
         audio_mime_type = audio_field.content_type or "audio/webm"
         return await service.submit_production_turn(
-            user_id=settings.default_user_id,
+            user_id=current_user.user_id,
             session_id=session_id,
             modality=Modality.SPEAKING,
             audio_bytes=audio_bytes,
@@ -238,7 +244,7 @@ async def submit_production_turn_endpoint(
             audio_duration_sec=audio_duration_sec,
             response_latency_ms=response_latency_ms,
             edit_backtrack_count=0,
-            default_timezone=settings.default_timezone,
+            default_timezone=current_user.timezone,
         )
 
     if "application/json" in content_type or not content_type:
@@ -257,13 +263,13 @@ async def submit_production_turn_endpoint(
                 detail=exc.errors(include_context=False),
             ) from exc
         return await service.submit_production_turn(
-            user_id=settings.default_user_id,
+            user_id=current_user.user_id,
             session_id=session_id,
             modality=Modality.WRITING,
             text_input=payload.submission_text,
             response_latency_ms=payload.response_latency_ms,
             edit_backtrack_count=payload.edit_backtrack_count,
-            default_timezone=settings.default_timezone,
+            default_timezone=current_user.timezone,
         )
 
     raise HTTPException(
@@ -280,12 +286,13 @@ async def submit_production_turn_endpoint(
 async def synthesize_interlocutor_tts_endpoint(
     session_id: UUID,
     payload: TtsSynthesizeRequest,
+    current_user: UserDocument = Depends(require_onboarded_user),
     service: SessionOrchestrationService = Depends(get_session_service),
     settings: Settings = Depends(get_settings),
 ) -> Response:
     """Synthesize persona-calibrated WAV audio via Gemini TTS."""
     wav_bytes = await service.synthesize_interlocutor_tts(
-        user_id=settings.default_user_id,
+        user_id=current_user.user_id,
         session_id=session_id,
         request=payload,
     )
@@ -304,16 +311,16 @@ async def synthesize_interlocutor_tts_endpoint(
 async def complete_session_endpoint(
     session_id: UUID,
     payload: CompleteSessionRequest | None = None,
+    current_user: UserDocument = Depends(require_onboarded_user),
     service: SessionOrchestrationService = Depends(get_session_service),
-    settings: Settings = Depends(get_settings),
 ) -> DailyDiagnosticSummaryResponse:
     """Run anti-pollution ingestion, award completion XP/streak, and return diagnostic summary."""
     req = payload or CompleteSessionRequest()
     return await service.complete_session(
-        user_id=settings.default_user_id,
+        user_id=current_user.user_id,
         session_id=session_id,
         request=req,
-        default_timezone=settings.default_timezone,
+        default_timezone=current_user.timezone,
     )
 
 
@@ -324,11 +331,11 @@ async def complete_session_endpoint(
 )
 async def get_session_summary_endpoint(
     session_id: UUID,
+    current_user: UserDocument = Depends(require_onboarded_user),
     service: SessionOrchestrationService = Depends(get_session_service),
-    settings: Settings = Depends(get_settings),
 ) -> DailyDiagnosticSummaryResponse:
     """Return the daily diagnostic summary once /complete has been called."""
     return await service.get_session_summary(
-        user_id=settings.default_user_id,
+        user_id=current_user.user_id,
         session_id=session_id,
     )
