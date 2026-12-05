@@ -1,0 +1,545 @@
+{
+  "conflicts": [
+    {
+      "id": "c1",
+      "proposition_id": "p1",
+      "kind": "omission",
+      "summary": "A proposi\u00e7\u00e3o n\u00e3o diz que, quando o aprendiz fica s\u00f3 na escrita, a pr\u00e1tica deve incentiv\u00e1-lo gradualmente em dire\u00e7\u00e3o \u00e0 fala.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s2",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b1",
+      "resolution": {
+        "conflict_id": "c1",
+        "action": "revise_proposition",
+        "statement": "A pr\u00e1tica cobre produ\u00e7\u00e3o falada e produ\u00e7\u00e3o escrita. A fala \u00e9 o eixo; a escrita \u00e9 opcional \u2014 antes de tudo um caminho para destravar a fala, e tamb\u00e9m um objetivo pr\u00f3prio quando o objetivo pessoal do aprendiz o exige (ex.: entrevistas escritas). Quando o aprendiz fica s\u00f3 na escrita, a pr\u00e1tica o incentiva gradualmente em dire\u00e7\u00e3o \u00e0 fala, de forma que ele entenda que o objetivo \u00e9 destravar a conversa\u00e7\u00e3o (ex.: em entrevistas em ingl\u00eas). Para pessoas com TAB, a forma desse incentivo \u00e9 diferente."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c2",
+      "proposition_id": "p2",
+      "kind": "omission",
+      "summary": "A proposi\u00e7\u00e3o n\u00e3o diz o que acontece diante de recusas repetidas: o convite deveria cessar e dar lugar a uma abordagem menos incisiva, que reconecte a pessoa \u00e0s motiva\u00e7\u00f5es pessoais que ela declarou para aprender ingl\u00eas.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s3",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b2",
+      "resolution": {
+        "conflict_id": "c2",
+        "action": "add_proposition",
+        "statement": "No in\u00edcio, o aprendiz declara suas motiva\u00e7\u00f5es pessoais para aprender ingl\u00eas; essas motiva\u00e7\u00f5es ficam registradas e s\u00e3o usadas para reconect\u00e1-lo ao aprendizado quando ele se afasta ou recusa a pr\u00e1tica repetidamente.",
+        "activity": "requirements"
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c3",
+      "proposition_id": "p2",
+      "kind": "omission",
+      "summary": "A proposi\u00e7\u00e3o s\u00f3 fala do convite do sistema; n\u00e3o diz o que acontece quando a pr\u00f3pria pessoa, num dia de agita\u00e7\u00e3o, pede para falar: a atividade \u00e9 aceita, mas recome\u00e7a de forma mais suave para evitar sobrecarga e abandono posterior.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s4",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b2",
+      "resolution": {
+        "conflict_id": "c3",
+        "action": "revise_proposition",
+        "statement": "Para a pessoa com TAB, o incentivo gradual \u00e0 fala respeita o estado de energia e humor do dia: num dia de pouca energia ou de agita\u00e7\u00e3o ele n\u00e3o acontece; quando acontece, \u00e9 um convite que ela pode recusar sem perder nada. Diante de recusas repetidas, o convite cessa e d\u00e1 lugar a uma abordagem menos incisiva, que traz de volta as motiva\u00e7\u00f5es pessoais dela para aprender ingl\u00eas. Quando \u00e9 a pr\u00f3pria pessoa que pede para praticar num dia de agita\u00e7\u00e3o, a pr\u00e1tica \u00e9 aceita, mas recome\u00e7a de forma mais leve, para evitar sobrecarga e um abandono posterior."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c4",
+      "proposition_id": "p3",
+      "kind": "omission",
+      "summary": "A proposi\u00e7\u00e3o pressup\u00f5e que o aprendiz declara motiva\u00e7\u00f5es no in\u00edcio; n\u00e3o diz que a declara\u00e7\u00e3o \u00e9 opcional e que, sem ela, o sistema volta a perguntar mais tarde.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s5",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b3",
+      "resolution": {
+        "conflict_id": "c4",
+        "action": "revise_proposition",
+        "statement": "No in\u00edcio, o sistema pergunta ao aprendiz por que ele quer aprender ingl\u00eas. Responder \u00e9 opcional: se ele pular, segue normalmente e o sistema pergunta de novo mais tarde. As motiva\u00e7\u00f5es podem mudar com o tempo \u2014 quando uma deixa de valer (ex.: o objetivo foi atingido), o sistema percebe e pergunta de novo. Elas s\u00e3o usadas para reconectar o aprendiz quando ele se afasta ou recusa a pr\u00e1tica repetidamente."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c5",
+      "proposition_id": "p3",
+      "kind": "omission",
+      "summary": "A proposi\u00e7\u00e3o trata as motiva\u00e7\u00f5es como fixas; n\u00e3o diz que elas podem deixar de valer (ex.: objetivo atingido) e que o sistema percebe isso e pergunta de novo.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s6",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b3",
+      "resolution": {
+        "conflict_id": "c5",
+        "action": "revise_proposition",
+        "statement": "No in\u00edcio, o sistema pergunta ao aprendiz por que ele quer aprender ingl\u00eas. Responder \u00e9 opcional: se ele pular, segue normalmente e o sistema pergunta de novo mais tarde. As motiva\u00e7\u00f5es podem mudar com o tempo \u2014 quando uma deixa de valer (ex.: o objetivo foi atingido), o sistema percebe e pergunta de novo. Elas s\u00e3o usadas para reconectar o aprendiz quando ele se afasta ou recusa a pr\u00e1tica repetidamente."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c6",
+      "proposition_id": "p4",
+      "kind": "omission",
+      "summary": "A proposi\u00e7\u00e3o n\u00e3o diz como o sistema sabe que a pessoa tem TAB: \u00e9 a pr\u00f3pria pessoa que declara (o sistema confia nela); quem n\u00e3o declara \u00e9 tratado como qualquer outro aprendiz.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s7",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b4",
+      "resolution": {
+        "conflict_id": "c6",
+        "action": "revise_proposition",
+        "statement": "Entre condi\u00e7\u00f5es que afetam a cogni\u00e7\u00e3o, por enquanto o sistema se adapta apenas ao transtorno afetivo bipolar (TAB); outras condi\u00e7\u00f5es (ex.: TDAH) ficam fora, como pauta para uma evolu\u00e7\u00e3o futura. \u00c9 a pr\u00f3pria pessoa quem declara que tem TAB \u2014 o sistema confia nela \u2014, e quem n\u00e3o declara \u00e9 tratado como qualquer outro aprendiz. As adapta\u00e7\u00f5es s\u00e3o escolha dela: pode deslig\u00e1-las e relig\u00e1-las quando quiser."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c7",
+      "proposition_id": "p4",
+      "kind": "omission",
+      "summary": "A proposi\u00e7\u00e3o n\u00e3o diz que as adapta\u00e7\u00f5es ao TAB s\u00e3o escolha da pessoa, que pode deslig\u00e1-las e relig\u00e1-las quando quiser.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s8",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b4",
+      "resolution": {
+        "conflict_id": "c7",
+        "action": "revise_proposition",
+        "statement": "Entre condi\u00e7\u00f5es que afetam a cogni\u00e7\u00e3o, por enquanto o sistema se adapta apenas ao transtorno afetivo bipolar (TAB); outras condi\u00e7\u00f5es (ex.: TDAH) ficam fora, como pauta para uma evolu\u00e7\u00e3o futura. \u00c9 a pr\u00f3pria pessoa quem declara que tem TAB \u2014 o sistema confia nela \u2014, e quem n\u00e3o declara \u00e9 tratado como qualquer outro aprendiz. As adapta\u00e7\u00f5es s\u00e3o escolha dela: pode deslig\u00e1-las e relig\u00e1-las quando quiser."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c8",
+      "proposition_id": "p5",
+      "kind": "contrariety",
+      "summary": "Lida ao p\u00e9 da letra, a proposi\u00e7\u00e3o excluiria quem s\u00f3 ouve no Treino com M\u00fasica; mas a escuta est\u00e1 dentro como ponte para a fala, com incentivo gradual a ouvir e tentar falar para completar o que est\u00e1 na m\u00fasica.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s9",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b5",
+      "resolution": {
+        "conflict_id": "c8",
+        "action": "revise_proposition",
+        "statement": "O foco do sistema \u00e9 destravar a fala. Ouvir (ex.: Treino com M\u00fasica) e ler (ex.: textos de apoio) est\u00e3o dentro como pontes para a fala: quem fica s\u00f3 ouvindo ou s\u00f3 lendo \u00e9 incentivado aos poucos a falar \u2014 por exemplo, ouvir e tentar falar para completar o que est\u00e1 na m\u00fasica. Quem busca apenas compreender ingl\u00eas, sem inten\u00e7\u00e3o de chegar \u00e0 fala, est\u00e1 fora do que o sistema resolve."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c9",
+      "proposition_id": "p5",
+      "kind": "contrariety",
+      "summary": "Lida ao p\u00e9 da letra, a proposi\u00e7\u00e3o excluiria quem s\u00f3 l\u00ea os textos de apoio; mas a leitura tamb\u00e9m est\u00e1 dentro como ponte para a fala.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s10",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b5",
+      "resolution": {
+        "conflict_id": "c9",
+        "action": "revise_proposition",
+        "statement": "O foco do sistema \u00e9 destravar a fala. Ouvir (ex.: Treino com M\u00fasica) e ler (ex.: textos de apoio) est\u00e3o dentro como pontes para a fala: quem fica s\u00f3 ouvindo ou s\u00f3 lendo \u00e9 incentivado aos poucos a falar \u2014 por exemplo, ouvir e tentar falar para completar o que est\u00e1 na m\u00fasica. Quem busca apenas compreender ingl\u00eas, sem inten\u00e7\u00e3o de chegar \u00e0 fala, est\u00e1 fora do que o sistema resolve."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c10",
+      "proposition_id": "p6",
+      "kind": "omission",
+      "summary": "A proposi\u00e7\u00e3o n\u00e3o diz como a sequ\u00eancia de dias reage \u00e0 aus\u00eancia: tolera uma margem configur\u00e1vel de dias sem quebrar e, passada a margem, destaca o total de dias praticados (que nunca diminui) em vez de um zero.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s11",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b6",
+      "resolution": {
+        "conflict_id": "c10",
+        "action": "revise_proposition",
+        "statement": "A const\u00e2ncia \u00e9 o que faz o aprendizado acontecer. Quando o aprendiz se ausenta (viagem, doen\u00e7a, des\u00e2nimo) e volta, o sistema o acolhe sem punir e recome\u00e7a de forma mais leve. A sequ\u00eancia de dias tolera uma margem de aus\u00eancia configur\u00e1vel sem quebrar; passada essa margem, o destaque \u00e9 o total de dias j\u00e1 praticados, que nunca diminui. No outro extremo, praticar demais num mesmo dia n\u00e3o \u00e9 celebrado como const\u00e2ncia: \u00e9 tratado com cuidado, segundo a evid\u00eancia cient\u00edfica sobre distribuir a pr\u00e1tica no tempo \u2014 e, para a pessoa com TAB, o conte\u00fado novo \u00e9 limitado."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c11",
+      "proposition_id": "p6",
+      "kind": "omission",
+      "summary": "A proposi\u00e7\u00e3o s\u00f3 trata da aus\u00eancia; n\u00e3o diz que excesso de pr\u00e1tica num mesmo dia n\u00e3o \u00e9 celebrado como const\u00e2ncia e \u00e9 tratado com cuidado segundo a evid\u00eancia sobre distribui\u00e7\u00e3o da pr\u00e1tica no tempo, limitando o conte\u00fado novo para a pessoa com TAB.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s12",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b6",
+      "resolution": {
+        "conflict_id": "c11",
+        "action": "revise_proposition",
+        "statement": "A const\u00e2ncia \u00e9 o que faz o aprendizado acontecer. Quando o aprendiz se ausenta (viagem, doen\u00e7a, des\u00e2nimo) e volta, o sistema o acolhe sem punir e recome\u00e7a de forma mais leve. A sequ\u00eancia de dias tolera uma margem de aus\u00eancia configur\u00e1vel sem quebrar; passada essa margem, o destaque \u00e9 o total de dias j\u00e1 praticados, que nunca diminui. No outro extremo, praticar demais num mesmo dia n\u00e3o \u00e9 celebrado como const\u00e2ncia: \u00e9 tratado com cuidado, segundo a evid\u00eancia cient\u00edfica sobre distribuir a pr\u00e1tica no tempo \u2014 e, para a pessoa com TAB, o conte\u00fado novo \u00e9 limitado."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c12",
+      "proposition_id": "p8",
+      "kind": "omission",
+      "summary": "A proposi\u00e7\u00e3o trata a m\u00faltipla escolha como degrau, mas n\u00e3o diz como se sai dele: o apoio \u00e9 retirado aos poucos (pistas parciais), travar na evoca\u00e7\u00e3o \u00e9 esperado e vem com pista antes da resposta, e s\u00f3 a evoca\u00e7\u00e3o sem op\u00e7\u00f5es conta como dom\u00ednio.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s15",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b7",
+      "resolution": {
+        "conflict_id": "c12",
+        "action": "revise_proposition",
+        "statement": "Toda atividade de pr\u00e1tica precisa de respaldo cient\u00edfico, e entra apenas da forma que a evid\u00eancia sustenta. Formatos comuns, como flashcards e m\u00faltipla escolha, podem entrar se usados assim: a evoca\u00e7\u00e3o ativa (tentar lembrar/produzir sem pistas) \u00e9 priorizada sobre o reconhecimento de op\u00e7\u00f5es; a m\u00faltipla escolha serve como degrau para itens rec\u00e9m-aprendidos ou para treinar nuances sutis (ex.: in/on/at); e a revis\u00e3o \u00e9 combinada com repeti\u00e7\u00e3o espa\u00e7ada, no momento em que o item est\u00e1 prestes a ser esquecido. Sair do degrau \u00e9 gradual: o apoio \u00e9 retirado aos poucos (pistas parciais), travar ao tentar lembrar \u00e9 esperado e vem acompanhado de uma pista antes da resposta, e s\u00f3 a evoca\u00e7\u00e3o sem op\u00e7\u00f5es conta como dom\u00ednio. Quando evid\u00eancias se chocam, prevalece a mais espec\u00edfica para a pessoa \u2014 para quem declarou TAB, a evid\u00eancia sobre TAB."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c13",
+      "proposition_id": "p8",
+      "kind": "omission",
+      "summary": "A proposi\u00e7\u00e3o n\u00e3o diz qual evid\u00eancia prevalece quando a evid\u00eancia geral e a evid\u00eancia sobre TAB se chocam: vale a mais espec\u00edfica para a pessoa (TAB para quem declarou TAB).",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s16",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b7",
+      "resolution": {
+        "conflict_id": "c13",
+        "action": "revise_proposition",
+        "statement": "Toda atividade de pr\u00e1tica precisa de respaldo cient\u00edfico, e entra apenas da forma que a evid\u00eancia sustenta. Formatos comuns, como flashcards e m\u00faltipla escolha, podem entrar se usados assim: a evoca\u00e7\u00e3o ativa (tentar lembrar/produzir sem pistas) \u00e9 priorizada sobre o reconhecimento de op\u00e7\u00f5es; a m\u00faltipla escolha serve como degrau para itens rec\u00e9m-aprendidos ou para treinar nuances sutis (ex.: in/on/at); e a revis\u00e3o \u00e9 combinada com repeti\u00e7\u00e3o espa\u00e7ada, no momento em que o item est\u00e1 prestes a ser esquecido. Sair do degrau \u00e9 gradual: o apoio \u00e9 retirado aos poucos (pistas parciais), travar ao tentar lembrar \u00e9 esperado e vem acompanhado de uma pista antes da resposta, e s\u00f3 a evoca\u00e7\u00e3o sem op\u00e7\u00f5es conta como dom\u00ednio. Quando evid\u00eancias se chocam, prevalece a mais espec\u00edfica para a pessoa \u2014 para quem declarou TAB, a evid\u00eancia sobre TAB."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c14",
+      "proposition_id": "p9",
+      "kind": "omission",
+      "summary": "A proposi\u00e7\u00e3o lista objetivos, mas n\u00e3o diz o crit\u00e9rio que os admite: qualquer objetivo serve, inclusive espec\u00edficos e t\u00e9cnicos, desde que envolva destravar (ou manter) a fala.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s17",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b8",
+      "resolution": {
+        "conflict_id": "c14",
+        "action": "revise_proposition",
+        "statement": "A pr\u00e1tica se orienta pelo objetivo pessoal do aprendiz \u2014 passar numa entrevista em ingl\u00eas, viajar para fora, conversar com outras pessoas, ou algo bem espec\u00edfico (apresentar num congresso, passar no TOEFL). Qualquer objetivo \u00e9 admitido, desde que envolva destravar ou manter a fala. Quem ainda n\u00e3o tem objetivo definido pratica guiado pelo seu n\u00edvel, e o sistema pergunta o objetivo mais tarde."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c15",
+      "proposition_id": "p9",
+      "kind": "omission",
+      "summary": "A proposi\u00e7\u00e3o n\u00e3o diz por onde a pr\u00e1tica se orienta quando o aprendiz n\u00e3o tem objetivo definido: pelo n\u00edvel dele, e o sistema pergunta o objetivo depois.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s18",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b8",
+      "resolution": {
+        "conflict_id": "c15",
+        "action": "revise_proposition",
+        "statement": "A pr\u00e1tica se orienta pelo objetivo pessoal do aprendiz \u2014 passar numa entrevista em ingl\u00eas, viajar para fora, conversar com outras pessoas, ou algo bem espec\u00edfico (apresentar num congresso, passar no TOEFL). Qualquer objetivo \u00e9 admitido, desde que envolva destravar ou manter a fala. Quem ainda n\u00e3o tem objetivo definido pratica guiado pelo seu n\u00edvel, e o sistema pergunta o objetivo mais tarde."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c16",
+      "proposition_id": "p10",
+      "kind": "omission",
+      "summary": "A proposi\u00e7\u00e3o n\u00e3o diz que um Erro corresponde a um tipo de problema, n\u00e3o a uma frase: cada frase errada \u00e9 uma ocorr\u00eancia de um Erro.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s19",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b9",
+      "resolution": {
+        "conflict_id": "c16",
+        "action": "revise_proposition",
+        "statement": "Unidade de Aprendizado: o que o sistema guarda da pr\u00e1tica de um aprendiz para trazer de volta depois. \u00c9 de dois tipos: Erro e Express\u00e3o. Erro: um problema espec\u00edfico que o aprendiz precisa superar (ex.: n\u00e3o usar o passado \u00e9 um Erro; errar a forma de um verbo irregular \u00e9 outro); cada frase errada \u00e9 uma Ocorr\u00eancia de um Erro. Categoria: um agrupamento amplo de Erros (ex.: tempo verbal), que apenas agrupa \u2014 n\u00e3o \u00e9 ela que se pratica. Express\u00e3o: algo que o aprendiz usou corretamente."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c17",
+      "proposition_id": "p10",
+      "kind": "ambiguity",
+      "summary": "\"Tipo de problema\" \u00e9 amb\u00edguo quanto \u00e0 granularidade: um Erro \u00e9 o problema espec\u00edfico que a pessoa precisa superar (ex.: n\u00e3o usar o passado \u2260 errar a forma de um verbo irregular), mais fino que a categoria ampla (ex.: tempo verbal), que apenas agrupa Erros.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s20",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b9",
+      "resolution": {
+        "conflict_id": "c17",
+        "action": "revise_proposition",
+        "statement": "Unidade de Aprendizado: o que o sistema guarda da pr\u00e1tica de um aprendiz para trazer de volta depois. \u00c9 de dois tipos: Erro e Express\u00e3o. Erro: um problema espec\u00edfico que o aprendiz precisa superar (ex.: n\u00e3o usar o passado \u00e9 um Erro; errar a forma de um verbo irregular \u00e9 outro); cada frase errada \u00e9 uma Ocorr\u00eancia de um Erro. Categoria: um agrupamento amplo de Erros (ex.: tempo verbal), que apenas agrupa \u2014 n\u00e3o \u00e9 ela que se pratica. Express\u00e3o: algo que o aprendiz usou corretamente."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c18",
+      "proposition_id": "p10",
+      "kind": "omission",
+      "summary": "A defini\u00e7\u00e3o de Express\u00e3o (algo usado corretamente) \u00e9 larga demais: s\u00f3 se guardam express\u00f5es novas para o aprendiz ou acima do seu n\u00edvel.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s21",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b10",
+      "resolution": {
+        "conflict_id": "c18",
+        "action": "revise_proposition",
+        "statement": "Unidade de Aprendizado: o que o sistema guarda da pr\u00e1tica de um aprendiz para trazer de volta depois. \u00c9 de dois tipos: Erro e Express\u00e3o. Erro: um problema espec\u00edfico que o aprendiz precisa superar (ex.: n\u00e3o usar o passado \u00e9 um Erro; errar a forma de um verbo irregular \u00e9 outro); cada frase errada \u00e9 uma Ocorr\u00eancia de um Erro. Categoria: um agrupamento amplo de Erros (ex.: tempo verbal), que apenas agrupa \u2014 n\u00e3o \u00e9 ela que se pratica. Express\u00e3o: algo que o aprendiz usou corretamente e que \u00e9 novo para ele ou acima do seu n\u00edvel; o que ele j\u00e1 domina no seu n\u00edvel n\u00e3o \u00e9 guardado."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c19",
+      "proposition_id": "p11",
+      "kind": "contrariety",
+      "summary": "O usu\u00e1rio redefine Sess\u00e3o: n\u00e3o \u00e9 um per\u00edodo de tempo escolhido, e sim um ensaio de entrevista em ingl\u00eas, definido pelo pr\u00f3prio aprendiz, praticado sob press\u00e3o \u2014 e toda Sess\u00e3o passa a ser isso.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s23",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b11",
+      "resolution": {
+        "conflict_id": "c19",
+        "action": "revise_proposition",
+        "statement": "Sess\u00e3o: um per\u00edodo de pr\u00e1tica. \u00c9 de dois tipos: Ensaio sob Press\u00e3o \u2014 ativado pelo aprendiz para simular, com press\u00e3o, uma entrevista em ingl\u00eas que ele mesmo define; e Sess\u00e3o Livre \u2014 o aprendiz indica mais ou menos quanto tempo pretende gastar, mas n\u00e3o h\u00e1 rel\u00f3gio correndo: o tempo \u00e9 uma estimativa, n\u00e3o um limite. A pessoa com TAB tamb\u00e9m pode ativar o Ensaio sob Press\u00e3o, se quiser."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c20",
+      "proposition_id": "p11",
+      "kind": "contrariety",
+      "summary": "A Sess\u00e3o permite que a pessoa com TAB ative o Ensaio sob Press\u00e3o; mas a proposi\u00e7\u00e3o aceita p8 diz que, quando evid\u00eancias se chocam, prevalece a evid\u00eancia sobre TAB para quem declarou TAB \u2014 e essa evid\u00eancia recomenda evitar press\u00e3o.",
+      "level": "L2",
+      "source": "reconciliation",
+      "scenario_id": null,
+      "other_proposition_id": "p8",
+      "status": "resolved",
+      "batch_id": "b12",
+      "resolution": {
+        "conflict_id": "c20",
+        "action": "supersede",
+        "reason": "O usu\u00e1rio decidiu que a escolha expl\u00edcita da pessoa vale mais que o padr\u00e3o definido pela evid\u00eancia sobre TAB, com um aviso a ela; p8 ser\u00e1 reformulada com essa ressalva."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c21",
+      "proposition_id": "p12",
+      "kind": "contradiction",
+      "summary": "p12 diz que a escolha expl\u00edcita da pessoa prevalece (com aviso) sobre o que a evid\u00eancia desaconselha para ela; p2 diz que, quando a pessoa com TAB pede para praticar num dia de agita\u00e7\u00e3o, a pr\u00e1tica \u00e9 aceita mas recome\u00e7a de forma mais leve. Se ela, num dia de agita\u00e7\u00e3o, escolhe explicitamente o Ensaio sob Press\u00e3o, as duas n\u00e3o podem valer ao mesmo tempo.",
+      "level": "L2",
+      "source": "reconciliation",
+      "scenario_id": null,
+      "other_proposition_id": "p2",
+      "status": "resolved",
+      "batch_id": "b13",
+      "resolution": {
+        "conflict_id": "c21",
+        "action": "supersede",
+        "reason": "O usu\u00e1rio decidiu que, mesmo num dia de agita\u00e7\u00e3o, a escolha expl\u00edcita da pessoa com TAB pelo Ensaio sob Press\u00e3o \u00e9 respeitada, com aviso; o recome\u00e7o mais leve passa a ser apenas o padr\u00e3o."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c22",
+      "proposition_id": "p14",
+      "kind": "omission",
+      "summary": "A defini\u00e7\u00e3o de Aprendiz n\u00e3o menciona o estado do dia (pouca energia, est\u00e1vel, agitado), que s\u00f3 o aprendiz que declarou TAB informa.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s29",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b14",
+      "resolution": {
+        "conflict_id": "c22",
+        "action": "revise_proposition",
+        "statement": "Aprendiz: a pessoa que pratica. Tem um n\u00edvel de ingl\u00eas, definido no in\u00edcio, que muda com o tempo: o sistema percebe a evolu\u00e7\u00e3o e o ajusta, e o pr\u00f3prio aprendiz tamb\u00e9m pode ajust\u00e1-lo. Pode ter motiva\u00e7\u00f5es e um objetivo pessoal declarados. Pode declarar que tem TAB (ligando ou desligando as adapta\u00e7\u00f5es) \u2014 e, somente nesse caso, informa o estado do dia (pouca energia, est\u00e1vel ou agitado). Acumula Unidades de Aprendizado e Sess\u00f5es."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c23",
+      "proposition_id": "p14",
+      "kind": "omission",
+      "summary": "A defini\u00e7\u00e3o n\u00e3o diz que o n\u00edvel muda com o tempo: definido no in\u00edcio, o sistema percebe a evolu\u00e7\u00e3o e o ajusta, e o pr\u00f3prio aprendiz tamb\u00e9m pode ajust\u00e1-lo.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s30",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b14",
+      "resolution": {
+        "conflict_id": "c23",
+        "action": "revise_proposition",
+        "statement": "Aprendiz: a pessoa que pratica. Tem um n\u00edvel de ingl\u00eas, definido no in\u00edcio, que muda com o tempo: o sistema percebe a evolu\u00e7\u00e3o e o ajusta, e o pr\u00f3prio aprendiz tamb\u00e9m pode ajust\u00e1-lo. Pode ter motiva\u00e7\u00f5es e um objetivo pessoal declarados. Pode declarar que tem TAB (ligando ou desligando as adapta\u00e7\u00f5es) \u2014 e, somente nesse caso, informa o estado do dia (pouca energia, est\u00e1vel ou agitado). Acumula Unidades de Aprendizado e Sess\u00f5es."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c24",
+      "proposition_id": "p15",
+      "kind": "omission",
+      "summary": "A defini\u00e7\u00e3o n\u00e3o diz a rela\u00e7\u00e3o com as Sess\u00f5es: h\u00e1 um \u00fanico Resumo do Dia por dia, juntando todas as Sess\u00f5es daquele dia.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s31",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b15",
+      "resolution": {
+        "conflict_id": "c24",
+        "action": "revise_proposition",
+        "statement": "Resumo do Dia: o registro do que o aprendiz praticou num dia, onde travou e como evoluiu. H\u00e1 um \u00fanico Resumo do Dia por dia, juntando todas as Sess\u00f5es daquele dia; se n\u00e3o houve pr\u00e1tica, n\u00e3o h\u00e1 resumo. Serve a dois fins: o aprendiz o v\u00ea ao fim do dia, e o sistema o guarda como mem\u00f3ria do que aconteceu, para usar depois."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c25",
+      "proposition_id": "p15",
+      "kind": "omission",
+      "summary": "A defini\u00e7\u00e3o n\u00e3o diz que s\u00f3 existe Resumo do Dia quando houve pr\u00e1tica naquele dia.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s32",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b15",
+      "resolution": {
+        "conflict_id": "c25",
+        "action": "revise_proposition",
+        "statement": "Resumo do Dia: o registro do que o aprendiz praticou num dia, onde travou e como evoluiu. H\u00e1 um \u00fanico Resumo do Dia por dia, juntando todas as Sess\u00f5es daquele dia; se n\u00e3o houve pr\u00e1tica, n\u00e3o h\u00e1 resumo. Serve a dois fins: o aprendiz o v\u00ea ao fim do dia, e o sistema o guarda como mem\u00f3ria do que aconteceu, para usar depois."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c26",
+      "proposition_id": "p16",
+      "kind": "omission",
+      "summary": "A regra s\u00f3 cobre a pista; n\u00e3o diz o que acontece se a tentativa depois da pista falha: forma correta com explica\u00e7\u00e3o curta, exig\u00eancia de frase nova e original (c\u00f3pia n\u00e3o fecha o ciclo), tentativa vazia ou id\u00eantica n\u00e3o conta, e o Erro fica marcado como \"precisou da resposta\".",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s33",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b16",
+      "resolution": {
+        "conflict_id": "c26",
+        "action": "revise_proposition",
+        "statement": "Quando o aprendiz comete um Erro, o sistema primeiro d\u00e1 uma pista para que ele mesmo se corrija; nunca entrega a resposta pronta de cara. As pistas v\u00e3o da mais impl\u00edcita \u00e0 mais expl\u00edcita, em um n\u00famero configur\u00e1vel de rodadas. Se a tentativa depois das pistas ainda falhar, o sistema mostra a forma correta com uma explica\u00e7\u00e3o curta da diferen\u00e7a e pede uma frase nova e original do aprendiz usando a estrutura; copiar a forma mostrada n\u00e3o fecha o ciclo, e uma tentativa vazia ou id\u00eantica \u00e0 frase original n\u00e3o conta como tentativa. O Erro fica marcado como \"precisou da resposta\". Se o aprendiz n\u00e3o consegue criar a frase pr\u00f3pria (desiste, cansa, encerra a sess\u00e3o), o ciclo fica pendente, sem puni\u00e7\u00e3o, e volta numa pr\u00f3xima sess\u00e3o. Para a pessoa com TAB num dia de pouca energia, a pista \u00e9 mais leve, com mais apoio (pista parcial, banco de palavras) e em tom acolhedor. Qualquer aprendiz pode pedir para ver a resposta direto: a escolha \u00e9 respeitada, com aviso."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c27",
+      "proposition_id": "p16",
+      "kind": "omission",
+      "summary": "A regra n\u00e3o diz como a pista se adapta \u00e0 pessoa com TAB em dia de pouca energia (mais leve e com mais apoio, em tom acolhedor) nem que qualquer aprendiz pode, por escolha expl\u00edcita, pedir a resposta direto, com aviso.",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s34",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b16",
+      "resolution": {
+        "conflict_id": "c27",
+        "action": "revise_proposition",
+        "statement": "Quando o aprendiz comete um Erro, o sistema primeiro d\u00e1 uma pista para que ele mesmo se corrija; nunca entrega a resposta pronta de cara. As pistas v\u00e3o da mais impl\u00edcita \u00e0 mais expl\u00edcita, em um n\u00famero configur\u00e1vel de rodadas. Se a tentativa depois das pistas ainda falhar, o sistema mostra a forma correta com uma explica\u00e7\u00e3o curta da diferen\u00e7a e pede uma frase nova e original do aprendiz usando a estrutura; copiar a forma mostrada n\u00e3o fecha o ciclo, e uma tentativa vazia ou id\u00eantica \u00e0 frase original n\u00e3o conta como tentativa. O Erro fica marcado como \"precisou da resposta\". Se o aprendiz n\u00e3o consegue criar a frase pr\u00f3pria (desiste, cansa, encerra a sess\u00e3o), o ciclo fica pendente, sem puni\u00e7\u00e3o, e volta numa pr\u00f3xima sess\u00e3o. Para a pessoa com TAB num dia de pouca energia, a pista \u00e9 mais leve, com mais apoio (pista parcial, banco de palavras) e em tom acolhedor. Qualquer aprendiz pode pedir para ver a resposta direto: a escolha \u00e9 respeitada, com aviso."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c28",
+      "proposition_id": "p14",
+      "kind": "contradiction",
+      "summary": "A defini\u00e7\u00e3o de Aprendiz diz que o sistema percebe a evolu\u00e7\u00e3o e ajusta o n\u00edvel; a regra de mudan\u00e7a de n\u00edvel (aceita) diz que o sistema apenas prop\u00f5e e o aprendiz confirma ou ajusta.",
+      "level": "L4",
+      "source": "assertion_test",
+      "scenario_id": "s53",
+      "other_proposition_id": "p24",
+      "status": "resolved",
+      "batch_id": null,
+      "resolution": {
+        "action": "iterate",
+        "proposed_activity": "domain_modeling",
+        "activity": "domain_modeling"
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c29",
+      "proposition_id": "p25",
+      "kind": "omission",
+      "summary": "A defini\u00e7\u00e3o de Aprendiz fala s\u00f3 em perceber a evolu\u00e7\u00e3o; n\u00e3o cobre a queda de n\u00edvel, que a regra de mudan\u00e7a de n\u00edvel prev\u00ea (o sistema prop\u00f5e a mudan\u00e7a tamb\u00e9m quando os sinais apontam queda).",
+      "level": "L1",
+      "source": "assertion_test",
+      "scenario_id": "s57",
+      "other_proposition_id": null,
+      "status": "resolved",
+      "batch_id": "b17",
+      "resolution": {
+        "conflict_id": "c29",
+        "action": "revise_proposition",
+        "statement": "Aprendiz: a pessoa que pratica. Tem um n\u00edvel de ingl\u00eas, definido no in\u00edcio, que muda com o tempo: quando o sistema percebe evolu\u00e7\u00e3o ou queda, ele prop\u00f5e a mudan\u00e7a, e o aprendiz confirma ou ajusta; o pr\u00f3prio aprendiz tamb\u00e9m pode ajust\u00e1-lo a qualquer momento. Pode ter motiva\u00e7\u00f5es e um objetivo pessoal declarados. Pode declarar que tem TAB (ligando ou desligando as adapta\u00e7\u00f5es) \u2014 e, somente nesse caso, informa o estado do dia (pouca energia, est\u00e1vel ou agitado). Acumula Unidades de Aprendizado e Sess\u00f5es."
+      },
+      "re_raised": false
+    },
+    {
+      "id": "c30",
+      "proposition_id": "p25",
+      "kind": "contradiction",
+      "summary": "A nova defini\u00e7\u00e3o de Aprendiz diz que o sistema prop\u00f5e a mudan\u00e7a de n\u00edvel e o aprendiz confirma; a defini\u00e7\u00e3o aceita anterior (p14) diz que o sistema ajusta o n\u00edvel sozinho.",
+      "level": "L2",
+      "source": "reconciliation",
+      "scenario_id": null,
+      "other_proposition_id": "p14",
+      "status": "resolved",
+      "batch_id": "b18",
+      "resolution": {
+        "conflict_id": "c30",
+        "action": "supersede",
+        "reason": "O usu\u00e1rio decidiu que o sistema prop\u00f5e a mudan\u00e7a de n\u00edvel e o aprendiz confirma, em vez de o sistema ajustar sozinho (alinhado \u00e0 regra de mudan\u00e7a de n\u00edvel aceita)."
+      },
+      "re_raised": false
+    }
+  ]
+}

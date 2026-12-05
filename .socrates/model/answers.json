@@ -1,0 +1,442 @@
+[
+  {
+    "kind": "opening",
+    "subject": "need",
+    "asked_at": "2026-12-05T01:19:51.412693+00:00",
+    "answered_at": "2026-12-05T02:13:24.169817+00:00",
+    "canonical": "Pessoas que travam na hora de falar ingl\u00eas \u2014 seja porque sabem a teoria mas n\u00e3o conseguem produzir, seja porque est\u00e3o come\u00e7ando e querem destravar a conversa\u00e7\u00e3o sem passar primeiro por muita teoria \u2014 precisam de uma pr\u00e1tica di\u00e1ria, curta e constante, apoiada em evid\u00eancias da neuroci\u00eancia e da aquisi\u00e7\u00e3o de segunda l\u00edngua, que as leve a produzir com naturalidade e atingir seus objetivos pessoais (como passar numa entrevista em ingl\u00eas), adaptando-se inclusive a quem tem transtorno afetivo bipolar e oscila cognitivamente de um dia para o outro.",
+    "raw": "sim, est\u00e1 fiel"
+  },
+  {
+    "kind": "probe",
+    "subject": "b1",
+    "asked_at": "2026-12-05T02:20:01.957433+00:00",
+    "answered_at": "2026-12-05T02:29:59.050816+00:00",
+    "canonical": null,
+    "raw": "reescrever incluindo o incentivo gradual \u00e0 fala de uma forma que ela entenda qual \u00e9 objetivo do app para destravar em entrevistas em ingles, mas agora para as pessoas com TAB a trativa dever\u00e1 ser diferente"
+  },
+  {
+    "kind": "probe",
+    "subject": "b2",
+    "asked_at": "2026-12-05T02:46:29.436635+00:00",
+    "answered_at": "2026-12-05T02:49:08.715014+00:00",
+    "canonical": null,
+    "raw": "sim, pode ser assim"
+  },
+  {
+    "kind": "accept",
+    "subject": "p1",
+    "asked_at": "2026-12-05T02:51:01.364467+00:00",
+    "answered_at": "2026-12-05T02:51:30.208766+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "accept",
+    "subject": "p2",
+    "asked_at": "2026-12-05T02:51:30.881576+00:00",
+    "answered_at": "2026-12-05T02:51:50.677503+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "probe",
+    "subject": "b3",
+    "asked_at": "2026-12-05T02:54:26.748160+00:00",
+    "answered_at": "2026-12-05T02:56:07.506125+00:00",
+    "canonical": null,
+    "raw": "sim, pode ser assim"
+  },
+  {
+    "kind": "probe",
+    "subject": "b4",
+    "asked_at": "2026-12-05T02:59:38.922013+00:00",
+    "answered_at": "2026-12-05T03:00:08.091782+00:00",
+    "canonical": null,
+    "raw": "sim, pode ser assim"
+  },
+  {
+    "kind": "probe",
+    "subject": "b5",
+    "asked_at": "2026-12-05T03:04:28.448840+00:00",
+    "answered_at": "2026-12-05T03:09:13.687826+00:00",
+    "canonical": null,
+    "raw": "sim, est\u00e1 certa"
+  },
+  {
+    "kind": "accept",
+    "subject": "p3",
+    "asked_at": "2026-12-05T03:09:19.620541+00:00",
+    "answered_at": "2026-12-05T03:10:37.332818+00:00",
+    "canonical": "confirm",
+    "raw": "sim"
+  },
+  {
+    "kind": "accept",
+    "subject": "p4",
+    "asked_at": "2026-12-05T03:10:37.986847+00:00",
+    "answered_at": "2026-12-05T03:11:06.721289+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "accept",
+    "subject": "p5",
+    "asked_at": "2026-12-05T03:11:07.374426+00:00",
+    "answered_at": "2026-12-05T03:11:25.056383+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "probe",
+    "subject": "b6",
+    "asked_at": "2026-12-05T03:15:23.607564+00:00",
+    "answered_at": "2026-12-05T03:15:43.875341+00:00",
+    "canonical": null,
+    "raw": "sim, pode ser assim"
+  },
+  {
+    "kind": "accept",
+    "subject": "p6",
+    "asked_at": "2026-12-05T03:15:44.520365+00:00",
+    "answered_at": "2026-12-05T03:15:53.565209+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "amend_need",
+    "subject": "Pessoas que travam na hora de falar ingl\u00eas \u2014 seja porque sabem a teoria mas n\u00e3o conseguem produzir, seja porque est\u00e3o come\u00e7ando (mesmo do zero) e querem destravar a conversa\u00e7\u00e3o sem passar primeiro por muita teoria \u2014 e pessoas j\u00e1 fluentes que querem manter a flu\u00eancia precisam de uma pr\u00e1tica di\u00e1ria, curta e constante, apoiada em evid\u00eancias da neuroci\u00eancia e da aquisi\u00e7\u00e3o de segunda l\u00edngua, que as leve a produzir com naturalidade (ou a manter essa naturalidade) e atingir seus objetivos pessoais (como passar numa entrevista em ingl\u00eas), adaptando-se inclusive a quem tem transtorno afetivo bipolar e oscila cognitivamente de um dia para o outro.\nO usu\u00e1rio decidiu que pessoas fluentes que s\u00f3 querem manter o ingl\u00eas afiado tamb\u00e9m s\u00e3o p\u00fablico do sistema.",
+    "asked_at": "2026-12-05T03:18:19.600882+00:00",
+    "answered_at": "2026-12-05T03:18:45.991645+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "accept",
+    "subject": "p7",
+    "asked_at": "2026-12-05T03:18:56.851254+00:00",
+    "answered_at": "2026-12-05T03:19:22.979361+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "probe",
+    "subject": "b7",
+    "asked_at": "2026-12-05T03:26:33.357615+00:00",
+    "answered_at": "2026-12-05T03:27:42.527546+00:00",
+    "canonical": null,
+    "raw": "sim, pode ser assim"
+  },
+  {
+    "kind": "accept",
+    "subject": "p8",
+    "asked_at": "2026-12-05T03:27:43.177438+00:00",
+    "answered_at": "2026-12-05T03:27:57.667821+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "probe",
+    "subject": "b8",
+    "asked_at": "2026-12-05T03:30:02.632916+00:00",
+    "answered_at": "2026-12-05T03:30:37.723769+00:00",
+    "canonical": null,
+    "raw": "sim, pode ser assim"
+  },
+  {
+    "kind": "accept",
+    "subject": "p9",
+    "asked_at": "2026-12-05T03:30:38.389226+00:00",
+    "answered_at": "2026-12-05T03:30:45.179063+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "door",
+    "subject": "requirements",
+    "asked_at": "2026-12-05T03:30:48.778193+00:00",
+    "answered_at": "2026-12-05T03:31:49.098350+00:00",
+    "canonical": "close",
+    "raw": "fechar essa parte e seguir pra pr\u00f3xima"
+  },
+  {
+    "kind": "probe",
+    "subject": "b9",
+    "asked_at": "2026-12-05T03:39:10.865018+00:00",
+    "answered_at": "2026-12-05T03:40:12.086972+00:00",
+    "canonical": null,
+    "raw": "sim, pode ser assim"
+  },
+  {
+    "kind": "probe",
+    "subject": "b10",
+    "asked_at": "2026-12-05T03:40:41.057218+00:00",
+    "answered_at": "2026-12-05T03:40:58.455443+00:00",
+    "canonical": null,
+    "raw": "sim, pode ser assim"
+  },
+  {
+    "kind": "accept",
+    "subject": "p10",
+    "asked_at": "2026-12-05T03:40:59.119738+00:00",
+    "answered_at": "2026-12-05T03:41:09.221117+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "probe",
+    "subject": "b11",
+    "asked_at": "2026-12-05T03:45:00.572606+00:00",
+    "answered_at": "2026-12-05T03:48:04.543479+00:00",
+    "canonical": null,
+    "raw": "Entao sao dois tipos de Sessao aquela que ativada para treinar sobre pressao e aquela que \u00e9 definido de quanto tempo mais ou menos a pessoa gastaria fazendo aquela sessao, logo nao teria um tempo rodando, se aplicando tambem para Tab / pode ativar o ensaio sob press\u00e3o se quiser"
+  },
+  {
+    "kind": "probe",
+    "subject": "b12",
+    "asked_at": "2026-12-05T03:48:09.976247+00:00",
+    "answered_at": "2026-12-05T03:49:01.068152+00:00",
+    "canonical": null,
+    "raw": "a escolha expl\u00edcita da pessoa vale mais, colocando um aviso a ela"
+  },
+  {
+    "kind": "probe",
+    "subject": "b13",
+    "asked_at": "2026-12-05T03:50:19.261158+00:00",
+    "answered_at": "2026-12-05T03:51:02.501977+00:00",
+    "canonical": null,
+    "raw": "respeita a escolha, mostra o aviso e vai com press\u00e3o"
+  },
+  {
+    "kind": "accept",
+    "subject": "p12",
+    "asked_at": "2026-12-05T03:53:06.152050+00:00",
+    "answered_at": "2026-12-05T03:53:22.785855+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "accept",
+    "subject": "p13",
+    "asked_at": "2026-12-05T03:53:25.429086+00:00",
+    "answered_at": "2026-12-05T03:54:16.149182+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "accept",
+    "subject": "p11",
+    "asked_at": "2026-12-05T03:54:16.814803+00:00",
+    "answered_at": "2026-12-05T03:54:38.503522+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "probe",
+    "subject": "b14",
+    "asked_at": "2026-12-05T03:56:23.513051+00:00",
+    "answered_at": "2026-12-05T03:56:50.774446+00:00",
+    "canonical": null,
+    "raw": "sim, pode ser assim"
+  },
+  {
+    "kind": "accept",
+    "subject": "p14",
+    "asked_at": "2026-12-05T03:56:51.432162+00:00",
+    "answered_at": "2026-12-05T03:57:04.860063+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "probe",
+    "subject": "b15",
+    "asked_at": "2026-12-05T03:58:06.651525+00:00",
+    "answered_at": "2026-12-05T03:58:26.639945+00:00",
+    "canonical": null,
+    "raw": "sim, pode ser assim"
+  },
+  {
+    "kind": "accept",
+    "subject": "p15",
+    "asked_at": "2026-12-05T03:58:27.296597+00:00",
+    "answered_at": "2026-12-05T03:58:36.463408+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "door",
+    "subject": "domain_modeling",
+    "asked_at": "2026-12-05T03:58:37.114348+00:00",
+    "answered_at": "2026-12-05T03:58:48.452600+00:00",
+    "canonical": "close",
+    "raw": "fechar essa parte e seguir pra pr\u00f3xima"
+  },
+  {
+    "kind": "probe",
+    "subject": "b16",
+    "asked_at": "2026-12-05T04:11:52.708798+00:00",
+    "answered_at": "2026-12-05T12:38:30.997378+00:00",
+    "canonical": null,
+    "raw": "R1 \u2014 Sua decis\u00e3o: pode seguir (revis\u00e3o do documento)"
+  },
+  {
+    "kind": "accept",
+    "subject": "p16",
+    "asked_at": "2026-12-05T12:38:31.636485+00:00",
+    "answered_at": "2026-12-05T12:38:59.469887+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "accept",
+    "subject": "p17",
+    "asked_at": "2026-12-05T12:39:02.881728+00:00",
+    "answered_at": "2026-12-05T12:39:29.072282+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "accept",
+    "subject": "p18",
+    "asked_at": "2026-12-05T12:39:32.397224+00:00",
+    "answered_at": "2026-12-05T12:40:00.311964+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "accept",
+    "subject": "p19",
+    "asked_at": "2026-12-05T12:40:03.683939+00:00",
+    "answered_at": "2026-12-05T12:40:49.979087+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "accept",
+    "subject": "p20",
+    "asked_at": "2026-12-05T12:40:53.264012+00:00",
+    "answered_at": "2026-12-05T12:41:57.874651+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "accept",
+    "subject": "p21",
+    "asked_at": "2026-12-05T12:42:03.278543+00:00",
+    "answered_at": "2026-12-05T12:43:04.401635+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "accept",
+    "subject": "p22",
+    "asked_at": "2026-12-05T12:43:07.977924+00:00",
+    "answered_at": "2026-12-05T12:47:01.245189+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "accept",
+    "subject": "p23",
+    "asked_at": "2026-12-05T12:47:05.686418+00:00",
+    "answered_at": "2026-12-05T12:56:10.105455+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "accept",
+    "subject": "p24",
+    "asked_at": "2026-12-05T12:56:13.620424+00:00",
+    "answered_at": "2026-12-05T13:50:31.725169+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "iteration",
+    "subject": "c28",
+    "asked_at": "2026-12-05T13:50:51.092198+00:00",
+    "answered_at": "2026-12-05T14:56:42.202027+00:00",
+    "canonical": "confirm",
+    "raw": "sim, pode reabrir"
+  },
+  {
+    "kind": "probe",
+    "subject": "b17",
+    "asked_at": "2026-12-05T14:57:43.673051+00:00",
+    "answered_at": "2026-12-05T15:00:52.486061+00:00",
+    "canonical": null,
+    "raw": "sim, pode ser assim"
+  },
+  {
+    "kind": "probe",
+    "subject": "b18",
+    "asked_at": "2026-12-05T15:00:54.556915+00:00",
+    "answered_at": "2026-12-05T15:01:12.369928+00:00",
+    "canonical": null,
+    "raw": "sim, pode substituir"
+  },
+  {
+    "kind": "accept",
+    "subject": "p25",
+    "asked_at": "2026-12-05T15:01:13.521361+00:00",
+    "answered_at": "2026-12-05T15:02:06.526929+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "door",
+    "subject": "domain_modeling",
+    "asked_at": "2026-12-05T15:02:07.972412+00:00",
+    "answered_at": "2026-12-05T15:02:38.889455+00:00",
+    "canonical": "close",
+    "raw": "sim, pode fechar e seguir"
+  },
+  {
+    "kind": "accept",
+    "subject": "p26",
+    "asked_at": "2026-12-05T15:02:45.243516+00:00",
+    "answered_at": "2026-12-05T15:09:48.616162+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "accept",
+    "subject": "p27",
+    "asked_at": "2026-12-05T15:09:53.872110+00:00",
+    "answered_at": "2026-12-05T15:11:09.106106+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "accept",
+    "subject": "p28",
+    "asked_at": "2026-12-05T15:11:14.371530+00:00",
+    "answered_at": "2026-12-05T15:13:21.868889+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "accept",
+    "subject": "p29",
+    "asked_at": "2026-12-05T15:13:25.187648+00:00",
+    "answered_at": "2026-12-05T15:14:26.053405+00:00",
+    "canonical": "confirm",
+    "raw": "sim, confirmo"
+  },
+  {
+    "kind": "door",
+    "subject": "behavioral_specification",
+    "asked_at": "2026-12-05T15:14:26.759185+00:00",
+    "answered_at": "2026-12-05T15:14:45.810693+00:00",
+    "canonical": "close",
+    "raw": "fechar essa parte e seguir"
+  },
+  {
+    "kind": "satisfaction",
+    "subject": null,
+    "asked_at": "2026-12-05T15:14:49.441706+00:00",
+    "answered_at": "2026-12-05T15:15:47.225701+00:00",
+    "canonical": "satisfied",
+    "raw": "sim, est\u00e1 certo, pode gerar o modelo"
+  }
+]

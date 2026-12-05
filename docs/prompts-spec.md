@@ -2,6 +2,8 @@
 
 Registro canônico versionado (obrigatório conforme `CLAUDE.md` §7.3). Qualquer alteração em parâmetros do `py-fsrs`, modelos Gemini ou *system instructions* pedagógicas deve atualizar este arquivo na mesma mudança.
 
+> **Alinhamento com o Modelo Conceitual de Domínio (2026-12-05).** As regras de negócio vêm de `.socrates/model/deliverable/`, de `docs/PRD.md` e de `docs/pedagogy-engine.md` (§7). Trechos marcados **[v2 — modelo]** descrevem o comportamento-alvo e **ainda não estão implementados**: o código atual segue a `v1.0`. Os valores da tabela §1 são *padrões sugeridos* configuráveis.
+
 ---
 
 ## 1. Parâmetros Congelados do Motor FSRS (`v1.0`)
@@ -16,6 +18,11 @@ Registro canônico versionado (obrigatório conforme `CLAUDE.md` §7.3). Qualque
 | `daily_cost_budget_sec` | `600` s (10 min) | Orçamento diário de revisões (`3s` acerto / `9s` lapso) |
 | `max_new_units_per_day` | `6` unidades (`0` se fila vencida `>= 480s`) | Proteção contra dívida de revisões |
 | `fsrs_factor` / `fsrs_decay` | `19.0 / 81.0` e `-0.5` (ou derivado de `w[20]`) | Paridade MongoDB `$vectorSearch` ↔ `py-fsrs` |
+| **[v2]** `max_hint_rounds` | `2` | Rodadas de pista, da mais implícita à mais explícita, antes do *Recast* |
+| **[v2]** `streak_grace_days` | `3` dias (**todos** os perfis) | Margem de ausência da sequência; passada a margem, destaca `total_practice_days` |
+| **[v2]** `explicit_choice_overrides` | habilitado | `max_new_units_per_day` e a trava TAB podem ser ampliados por escolha explícita, com aviso |
+
+**[v2 — modelo] Hesitação no Ensaio sob Pressão (p19).** Para `tab_support`, `ignore_latency_penalties = True` vale **também** no `pressure_rehearsal`. A hesitação aparece só como retorno de fluência e não altera o rating.
 
 ---
 
@@ -31,6 +38,20 @@ Registro canônico versionado (obrigatório conforme `CLAUDE.md` §7.3). Qualque
 ---
 
 ## 3. System Instructions por `session_mode` × `session_track`
+
+> **[v2 — modelo] Reorganização por tipo de Sessão (p9, p11, p22).**
+> - **Ensaio sob Pressão (`session_type = "pressure_rehearsal"`).**
+>   - O cenário vem do `rehearsal_spec` **definido pelo aprendiz**: contexto, papel, tipo de entrevista e objetivo.
+>   - As personas §3.1 (`hr_interview`) e §3.2 (`tech_interview`) passam a ser **presets** opcionais desse ensaio, não as únicas trilhas.
+>   - Qualquer objetivo que passe pela fala é válido (TOEFL *speaking*, congresso, imigração, viagem).
+>   - O interlocutor **nunca corrige durante a simulação**. Os Erros vão para o avaliador só ao fim do ensaio.
+> - **Sessão Livre (`session_type = "free"`).**
+>   - Usa §3.3 (`curated_topics`) ou §3.4 (`free_topic`), orientados pelo `personal_goal` quando existir.
+>   - Não tem relógio.
+> - **Nível.**
+>   - As marcações fixas `B2 -> C1` abaixo valem só como exemplo.
+>   - Toda persona se ajusta a `user.cefr_band`, do iniciante absoluto (`pre_A1`) ao fluente (`C2`) (p7).
+>   - Para `pre_A1`–`A2`: frases curtas, vocabulário de sobrevivência e instruções em português simples.
 
 ### 3.1 `interview_prep` / `hr_interview`
 - **Persona:** Senior Technical Recruiter conducting an authentic international screening interview (`B2 -> C1`).
@@ -69,6 +90,14 @@ Registro canônico versionado (obrigatório conforme `CLAUDE.md` §7.3). Qualque
    - `target_correction`: forma natural corrigida (retida no servidor até `attempt_count >= 2`).
    - `contrastive_explanation`: exatamente 1 frase objetiva (`<= 25` palavras) em inglês claro sem tradução literal.
 5. Nas anotações de *Noticing*, marque no máximo `5` spans (`<= 15%` dos tokens) com `structural_tag` puramente estrutural/L2 — **nunca** inclua tradução para o português.
+
+**[v2 — modelo] Complementos ao avaliador (p16, p20, p26, p28, p29):**
+- **Pistas graduais.** Para cada erro, gere `hint_ladder[]` com `max_hint_rounds` pistas em ordem crescente de explicitação. Exemplo: `clarification_request` → `elicitation` → `metalinguistic_clue`. Todas passam pelo `HintLeakGuard`.
+- **Português nas pistas.** Para `cefr_band in {pre_A1, A1, A2}` ou `tab_support`, `hint_prompt` pode ser escrito em português simples, **sem** traduzir nem revelar a forma-alvo.
+- **Retenção da resposta.** `target_correction` fica retida até a última rodada falhar ou até um `explicit_reveal_request`.
+- **Expressões.** Liste só as usadas corretamente **em frase própria** do aprendiz que sejam novas para ele: acima de `cefr_band` ou ainda não registradas.
+- **Objetivo atingido.** Sinalize `goal_achievement_mention = true` se o aprendiz disser, na produção, que atingiu o objetivo (ex.: *"I got the job"*). O sistema só **pergunta**; nunca altera o objetivo sozinho.
+- **Ensaio sob Pressão.** Os erros são avaliados ao fim, em lote, mantendo o teto e a prioridade do item 3.
 
 ---
 
@@ -118,7 +147,8 @@ class TabPromptContext(BaseModel):
 | `semantic_clusters` | Até `3` `TabSemanticClusterDTO` (`<= 4` itens/grupo) | Saída de `build_semantic_clusters()` (Sweller, 2017; Ha et al., 2012) |
 | `pacing_guard_active` | `true \| false` | `true` se `energy_mood_state == "accelerated"` OR `sessions_today >= 2` |
 | `max_new_units_today` | `4` (ou `0` se `pacing_guard_active`) | `TAB_MAX_NEW_UNITS_PER_DAY = 4` (Ha et al., 2012 `Trial 1 = 5.08`) |
-| `allow_gentle_recast` | `true` (`low_energy`) \| `false` (`stable`/`accelerated`) | Libera `detected → recast_shown` condicional com `supportive_note_pt` e `word_bank_cues` |
+| `allow_gentle_recast` | `true` (`low_energy`) \| `false` (`stable`/`accelerated`) | Libera `detected → recast_shown` condicional com `supportive_note_pt` e `word_bank_cues` — **[v2: removido]** substituído por `gentle_hint = true` em `low_energy`: a pista vem primeiro, mais explícita e com apoio (p16) |
+| **[v2]** `explicit_intensity_choice` | `true \| false` | Quando `true`, suspende `pacing_guard_active` naquela sessão e anexa `explicit_choice_warning` (p12, p13) |
 | `ignore_latency_penalties` | `true` | Isenta latência/hesitação oral (`speaking`) e latência escrita (`writing`) no FSRS |
 
 ### 6.2 Bloco Injetado nas *System Instructions* (`_append_tab_system_instruction`)
@@ -161,6 +191,14 @@ Quando `tab_context is not None and tab_context.enabled`, `_append_tab_system_in
 | **Penalidade FSRS por latência (`ignore_latency_penalties`)** | `False` | **`True`** | **`True`** | **`True`** |
 | **Grace period do *Streak* (`streak_grace_days`)** | `0` dias | **`3` dias** | **`3` dias** | **`3` dias** |
 
+**[v2 — modelo] Mudanças nesta matriz:**
+- **Durações.** São estimativas, sem relógio, e incluem `5 min` para **todos** os perfis.
+- **Piso de sessão válida.** Removido: qualquer prática conta.
+- **Etapa 1 em `low_energy`.** Passa a ser **pista leve com apoio**, em vez do *Recast* gentil imediato.
+- **Coluna `accelerated` / `>=2` sessões.** É o **padrão**, que a escolha explícita (`explicit_intensity_choice`) suspende, com aviso.
+- **Grace period.** Vale `3` dias (configurável) também em `standard`.
+- **Estado do dia.** É informado **uma vez por dia**, não a cada sessão.
+
 ---
 
 ## 7. Curadoria Musical "Detetive de Contexto" & Focus on Form (`MUSIC_EXCERPT_CURATOR_PROMPT`)
@@ -177,3 +215,9 @@ Especificação do modo **Treino com Música** (`features/music_immersion/`, doc
 - **Modelo / API:** `GeminiInteractionsClient` (`interactions.create` com `response_format` JSON schema derivado de Pydantic `MusicCurationOutput`).
 - **Schema:** `selectedExcerpts[]` contendo `startSeconds`, `endSeconds`, `lines[{time, text}]`, `target{phrase, type, register, spokenToStandard[{spoken, standard}]}`, `detectiveChallenge{question, options[3], correctIndex, contextClue, formNote}`.
 - **Adaptação por CEFR e TAB:** Quando `cefr_band in {"A1", "A2"}` ou `tab_context.enabled == True`, priorizar trechos de `2–4` linhas com pistas contextuais transparentes, perguntas em português acessível e zero metalinguagem obscura em `formNote`.
+
+### 7.3 [v2 — modelo] Papel do Treino com Música no Domínio (p5, p12, p20, p28)
+- **Ponte para a fala.** Depois do desafio, ofereça uma tarefa curta de fala: completar o trecho em voz alta ou dizer uma frase própria com a expressão. O convite segue as regras de incentivo gradual (`pedagogy-engine.md` §7.2).
+- **Múltipla escolha como degrau.** O `detectiveChallenge` de 3 alternativas serve para itens recém-vistos. Nas revisões seguintes da mesma expressão, a tarefa passa a ser de evocação, sem opções.
+- **Expressão só com frase própria.** Ouvir, acertar a múltipla escolha ou cantar junto **não** cria `ActiveChunk`. A expressão só vira Expressão quando o aprendiz a usa corretamente numa frase própria.
+- **Escolha explícita.** Se o aprendiz preferir manter só múltipla escolha, a escolha é respeitada, com aviso (`explicit_choices.kind = "multiple_choice_only"`).
