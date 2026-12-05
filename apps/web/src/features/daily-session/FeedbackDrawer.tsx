@@ -4,6 +4,7 @@ import { useCallback, useRef, useState, type KeyboardEvent } from "react";
 import {
   AlertCircle,
   CheckCircle2,
+  Eye,
   HeartHandshake,
   Lightbulb,
   Mic,
@@ -49,6 +50,34 @@ export function FeedbackDrawer({
   const [audioFiles, setAudioFiles] = useState<Readonly<Record<string, File | null>>>({});
   const [submittingId, setSubmittingId] = useState<string | null>(null);
   const [errorsById, setErrorsById] = useState<Readonly<Record<string, string>>>({});
+  const [revealConfirmId, setRevealConfirmId] = useState<string | null>(null);
+
+  const handleExplicitReveal = useCallback(
+    async (errorNodeId: string) => {
+      setSubmittingId(errorNodeId);
+      setErrorsById((prev) => ({ ...prev, [errorNodeId]: "" }));
+      try {
+        const revealed = await client.requestExplicitReveal(errorNodeId);
+        onItemUpdated(revealed);
+        setDrafts((prev) => ({ ...prev, [errorNodeId]: "" }));
+        shownAtByIdRef.current[errorNodeId] = Date.now();
+        firstKeyLatencyByIdRef.current[errorNodeId] = null;
+        backtrackCountByIdRef.current[errorNodeId] = 0;
+      } catch (error: unknown) {
+        const message =
+          error instanceof ApiClientError
+            ? error.message
+            : error instanceof Error
+              ? error.message
+              : "Não foi possível mostrar a resposta agora.";
+        setErrorsById((prev) => ({ ...prev, [errorNodeId]: message }));
+      } finally {
+        setSubmittingId(null);
+        setRevealConfirmId(null);
+      }
+    },
+    [client, onItemUpdated],
+  );
 
   const shownAtByIdRef = useRef<Record<string, number>>({});
   const firstKeyLatencyByIdRef = useRef<Record<string, number | null>>({});
@@ -125,6 +154,13 @@ export function FeedbackDrawer({
         });
 
         onItemUpdated(updated);
+        if (isStage1PromptResponse(updated)) {
+          // v2: a new, more explicit hint round — keep the draft so the learner can adjust it.
+          setErrorsById((prev) => ({
+            ...prev,
+            [errorNodeId]: updated.feedback_note?.trim() || "Ainda não foi. Veja a nova pista.",
+          }));
+        }
         if (isStage2RecastResponse(updated)) {
           if (wasStage1) {
             // Clear Stage 1 draft only when entering Stage 2 so retries preserve learner text
@@ -250,16 +286,16 @@ export function FeedbackDrawer({
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-display text-sm font-extrabold text-[#2B6B00]">
                         {item.self_repaired
-                          ? "Autocorreção confirmada na Etapa 1!"
-                          : "Frase original validada na Etapa 2!"}
+                          ? "Você se corrigiu com a pista!"
+                          : "Frase original validada!"}
                       </span>
                       <Badge variant="emerald">
                         {item.self_repaired ? "FSRS Hard (+25 XP)" : "FSRS Again (Consolidando)"}
                       </Badge>
                     </div>
                     <p className="text-xs text-ink-secondary">
-                      Ciclo de Noticing the Gap concluído em {item.attempt_count}{" "}
-                      {item.attempt_count === 1 ? "tentativa" : "tentativas"}.
+                      Este erro agora está em consolidação: ele volta em revisões nos
+                      próximos dias até ficar firme.
                     </p>
                   </div>
                 </div>
@@ -288,8 +324,8 @@ export function FeedbackDrawer({
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant={isStage2 ? "cobalt" : "amber"}>
                     {isStage2
-                      ? `Etapa 2 · Recast (Tentativa ${item.attempt_count})`
-                      : "Etapa 1 · Tentativa 1"}
+                      ? `Forma natural · tentativa ${item.attempt_count}`
+                      : `Pista ${item.hint_round ?? 1} de ${item.max_hint_rounds ?? 2}`}
                   </Badge>
                   {isStage1 && (
                     <Badge variant="cobalt" data-hint-type={item.hint_type}>
@@ -326,6 +362,48 @@ export function FeedbackDrawer({
                   >
                     {item.hint_prompt}
                   </p>
+                  {revealConfirmId === nodeId ? (
+                    <div
+                      role="alertdialog"
+                      data-testid={`feedback-reveal-warning-${nodeId}`}
+                      className="mt-3 space-y-2 rounded-xl border border-brand-amber/45 bg-brand-amber-soft/60 p-3 text-xs font-semibold text-ink-primary"
+                    >
+                      <p>
+                        Tentar sozinho com a pista costuma fixar melhor. Quer mesmo ver a
+                        resposta agora? Depois você ainda cria uma frase sua com ela.
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        <TactileButton
+                          variant="cobalt"
+                          size="sm"
+                          isLoading={isBusy}
+                          data-testid={`feedback-reveal-confirm-${nodeId}`}
+                          onClick={() => void handleExplicitReveal(nodeId)}
+                        >
+                          Sim, mostrar a resposta
+                        </TactileButton>
+                        <TactileButton
+                          variant="outline"
+                          size="sm"
+                          disabled={isBusy}
+                          onClick={() => setRevealConfirmId(null)}
+                        >
+                          Vou tentar mais
+                        </TactileButton>
+                      </div>
+                    </div>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      data-testid={`feedback-reveal-${nodeId}`}
+                      onClick={() => setRevealConfirmId(nodeId)}
+                      className="mt-2 inline-flex items-center gap-1 text-[11px] font-bold text-ink-muted underline-offset-2 hover:underline disabled:opacity-50"
+                    >
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      Prefiro ver a resposta
+                    </button>
+                  )}
                 </div>
               )}
 
@@ -347,6 +425,14 @@ export function FeedbackDrawer({
                   <p className="text-xs leading-relaxed text-ink-secondary">
                     {item.contrastive_explanation}
                   </p>
+                  {item.explicit_choice_warning && (
+                    <p
+                      data-testid={`feedback-explicit-warning-${nodeId}`}
+                      className="rounded-lg bg-brand-amber-soft/60 px-2.5 py-1.5 text-[11px] font-semibold text-ink-primary"
+                    >
+                      {item.explicit_choice_warning}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -477,7 +563,7 @@ export function FeedbackDrawer({
                   <span className="text-[11px] font-semibold text-ink-muted">
                     {isStage2
                       ? "Cópia literal é bloqueada pelo motor pedagógico."
-                      : "Autocorreção ativa na Etapa 1 rende bônus FSRS Hard."}
+                      : "Corrigir sozinho com a pista fixa melhor na memória."}
                   </span>
                 )}
 

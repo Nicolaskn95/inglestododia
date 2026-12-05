@@ -1,4 +1,8 @@
-"""Deterministic 20% / 60% / 20% session time allocator."""
+"""Deterministic 20% / 60% / 20% session time allocator.
+
+v2 (model p11): the duration is the learner's *estimate*; the proportions only order the
+blocks and never cut the session. The 5-minute option is available for every profile.
+"""
 
 from __future__ import annotations
 
@@ -6,7 +10,7 @@ from typing import Literal
 
 from features.session_orch.schemas import TimeAllocation
 
-STANDARD_ALLOWED_DURATIONS: frozenset[int] = frozenset({10, 15, 20, 30})
+STANDARD_ALLOWED_DURATIONS: frozenset[int] = frozenset({5, 10, 15, 20, 30})
 TAB_ALLOWED_DURATIONS: frozenset[int] = frozenset({5, 10, 15, 20, 30})
 ALLOWED_DURATIONS: frozenset[int] = STANDARD_ALLOWED_DURATIONS
 

@@ -144,7 +144,11 @@ def build_word_bank_cues(
 ) -> list[str]:
     """Return real, click-to-insert English sentence starters calibrated to CEFR band."""
     band = cefr_band.strip().upper()
-    bank = _CATEGORY_WORD_BANK_NOVICE if band in {"A1", "A2"} else _CATEGORY_WORD_BANK_INTERMEDIATE
+    bank = (
+        _CATEGORY_WORD_BANK_NOVICE
+        if band in {"PRE_A1", "A1", "A2"}
+        else _CATEGORY_WORD_BANK_INTERMEDIATE
+    )
     return list(bank.get(error_category, ("Today I", "Every day I", "In my routine, I")))
 
 
@@ -157,8 +161,14 @@ def build_tab_feedback_note_pt(
 ) -> str:
     """Return calm PT-BR guidance tailored to TAB energy mood, CEFR band, and feedback stage."""
     band = cefr_band.strip().upper()
-    is_novice = band in {"A1", "A2"}
+    is_novice = band in {"PRE_A1", "A1", "A2"}
     if stage == "stage_1_prompt":
+        if energy_mood_state == "low_energy":
+            return (
+                "Tudo bem ir devagar hoje. A pista acima já vem com mais ajuda: use um "
+                "início abaixo e tente ajustar só a parte destacada. Se preferir, você "
+                "pode pedir para ver a resposta."
+            )
         return (
             "Sem pressa nem cronômetro: observe a pista acima, use um início abaixo se "
             "ajudar e tente ajustar a frase do seu jeito."
@@ -175,8 +185,8 @@ def build_tab_feedback_note_pt(
         )
     if energy_mood_state == "low_energy":
         return (
-            "Tudo bem travar nessa estrutura — em modo de baixa energia mostramos o modelo "
-            "diretamente para aliviar a carga. Quando puder, crie uma frase sua com calma."
+            "Tudo bem travar nessa estrutura. Use a Forma Natural acima como apoio e, "
+            "quando puder, crie uma frase sua com calma."
         )
     return (
         "Sem pressa: use a Forma Natural acima como referência e escreva uma frase "

@@ -105,8 +105,9 @@ async def test_feedback_attempt_json_and_audio_flow(
     assert hydrated_nodes[0]["error_node_id"] == error_node_id
     assert "target_correction" not in hydrated_nodes[0]
 
-    # Queue verification outcomes:
-    # Attempt 1 fails -> unlocks Stage 2 recast_shown
+    # Queue verification outcomes (v2 graduated hints, max_hint_rounds=2):
+    # Attempt 1 fails -> hint round 2 (still no target_correction)
+    # Attempt 2 fails on the last hint round -> unlocks Stage 2 recast_shown
     # Attempt 2 uses verbatim recast copy -> rejected with HTTP 422
     # Attempt 3 multipart audio passes with novel sentence -> reformulation_verified
     gemini_stub._verification_queue.extend(
@@ -117,6 +118,11 @@ async def test_feedback_attempt_json_and_audio_flow(
                 feedback_note="Still base present.",
             ),
             AttemptVerificationResult(
+                target_structure_fixed=False,
+                meaning_coherent=True,
+                feedback_note="Still base present after the second hint.",
+            ),
+            AttemptVerificationResult(
                 target_structure_fixed=True,
                 meaning_coherent=True,
                 feedback_note="Novel original sentence verified.",
@@ -124,10 +130,26 @@ async def test_feedback_attempt_json_and_audio_flow(
         ]
     )
 
-    attempt1_resp = await api_client.post(
+    round1_resp = await api_client.post(
         f"/api/v1/feedback/{error_node_id}/attempt",
         json={
             "submission": "Yesterday I goes to the deployment review with my squad.",
+            "modality": "writing",
+            "response_latency_ms": 1200,
+            "hesitation_ratio": 0.0,
+            "edit_backtrack_count": 1,
+        },
+    )
+    assert round1_resp.status_code == 200
+    round2 = round1_resp.json()
+    assert round2["stage"] == "stage_1_prompt"
+    assert round2["hint_round"] == 2
+    assert "target_correction" not in round2
+
+    attempt1_resp = await api_client.post(
+        f"/api/v1/feedback/{error_node_id}/attempt",
+        json={
+            "submission": "Yesterday I going to the deployment review with my squad.",
             "modality": "writing",
             "response_latency_ms": 1200,
             "hesitation_ratio": 0.0,
@@ -427,11 +449,11 @@ async def test_complete_session_runs_ingestion_migrates_unit_and_is_idempotent_o
     assert second_total_xp == summary["gamification"]["total_xp"]
 
 
-async def test_early_exit_records_friction_and_never_leaks_stage1_target(
+async def test_early_exit_counts_without_friction_and_never_leaks_stage1_target(
     api_client: AsyncClient,
     gemini_stub: LeakingGeminiStub,
 ) -> None:
-    """POST /complete with force_early_exit=True marks abandoned & hides unseen targets."""
+    """v2 (p11): leaving early is not abandonment — practice counts, no friction, no leak."""
     session_resp = await api_client.post(
         "/api/v1/sessions",
         json={
@@ -486,9 +508,10 @@ async def test_early_exit_records_friction_and_never_leaks_stage1_target(
     assert abort_resp.status_code == 200
     summary = abort_resp.json()
 
-    assert summary["status"] == "abandoned"
-    assert summary["ingestion_report"]["abandoned"] is True
-    assert summary["ingestion_report"]["friction_event_recorded"] is True
+    assert summary["status"] == "completed"
+    assert summary["ingestion_report"]["abandoned"] is False
+    assert summary["ingestion_report"]["friction_event_recorded"] is False
+    assert summary["ingestion_report"]["episodic_summary_saved"] is True
 
     # Stage 1 target_correction must NEVER leak in top_improvement_points if not resolved/recast!
     for point in summary["top_improvement_points"]:

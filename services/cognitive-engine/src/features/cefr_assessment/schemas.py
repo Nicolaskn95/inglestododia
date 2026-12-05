@@ -8,7 +8,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from features.auth.schemas import CognitiveProfile
+from features.auth.schemas import CefrBand, CognitiveProfile
 
 CefrLevel = Literal["A1", "A2", "B1", "B2", "C1", "C2"]
 CefrInputModality = Literal["text", "audio_transcript"]
@@ -145,7 +145,8 @@ class SkipCefrOnboardingRequest(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    cefr_band: CefrLevel = "B1"
+    # v2 (p7, p25): "Começo do zero" maps to pre_A1.
+    cefr_band: CefrBand = "B1"
     cognitive_profile: CognitiveProfile = "standard"
 
 

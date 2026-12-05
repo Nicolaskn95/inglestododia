@@ -16,6 +16,7 @@ from features.feedback_loop.schemas import (
     Stage2RecastResponse,
 )
 from features.fsrs_scheduler.schemas import MemoryStage
+from features.learner_profile.schemas import SpeechNudgeDTO
 from features.memory_rag.schemas import (
     IngestionCandidateChunk,
     IngestionReport,
@@ -49,6 +50,28 @@ class SessionTrack(StrEnum):
     TECH_INTERVIEW = "tech_interview"
     CURATED_TOPICS = "curated_topics"
     FREE_TOPIC = "free_topic"
+
+
+class SessionType(StrEnum):
+    """v2 (model p11, p22): the two kinds of Session.
+
+    free: no clock; the learner's minutes are only an estimate.
+    pressure_rehearsal: interview rehearsal defined by the learner; correction after it.
+    """
+
+    FREE = "free"
+    PRESSURE_REHEARSAL = "pressure_rehearsal"
+
+
+class RehearsalSpec(BaseModel):
+    """Learner-defined interview rehearsal (HR/tech tracks are only presets)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    context: str = Field(min_length=2, max_length=200)
+    role: str = Field(min_length=2, max_length=120)
+    interview_type: str = Field(default="general", max_length=80)
+    working_language: str = Field(default="English", max_length=40)
 
 
 class Modality(StrEnum):
@@ -92,9 +115,20 @@ class CreateSessionRequest(BaseModel):
     custom_topic: str | None = Field(default=None, max_length=200)
     selected_curated_topic_id: str | None = Field(default=None, max_length=64)
     energy_mood_state: EnergyMoodState | None = None
+    session_type: SessionType = SessionType.FREE
+    rehearsal_spec: RehearsalSpec | None = None
+    explicit_intensity_choice: bool = False
+    # v2 (p12): explicit choice for more new content than today's default allows.
+    explicit_more_new_units: bool = False
 
     @model_validator(mode="after")
     def _validate_mode_track_and_custom_topic(self) -> CreateSessionRequest:
+        if self.session_type == SessionType.PRESSURE_REHEARSAL and self.rehearsal_spec is None:
+            raise ValueError(
+                "rehearsal_spec is required when session_type is 'pressure_rehearsal'."
+            )
+        if self.session_type == SessionType.FREE:
+            self.rehearsal_spec = None
         allowed_tracks = ALLOWED_TRACKS_BY_MODE[self.session_mode]
         if self.session_track not in allowed_tracks:
             allowed_names = sorted(t.value for t in allowed_tracks)
@@ -244,6 +278,8 @@ class GamificationSnapshot(BaseModel):
     completed_today: bool = False
     last_active_local_date: str | None = None
     streak_protected_by_grace: bool = False
+    total_practice_days: int = Field(default=0, ge=0)
+    highlight_total_days: bool = False
 
 
 class HomeDashboardResponse(BaseModel):
@@ -268,7 +304,7 @@ class HomeDashboardResponse(BaseModel):
     recommended_modality: Modality = Modality.SPEAKING
     today_curated_topic_preview: str
     available_durations: list[Literal[5, 10, 15, 20, 30]] = Field(
-        default_factory=lambda: [10, 15, 20, 30]
+        default_factory=lambda: [5, 10, 15, 20, 30]
     )
     cognitive_profile: CognitiveProfile = "standard"
     tab_adaptations: TabSessionAdaptationDTO | None = None
@@ -298,6 +334,14 @@ class SessionBootstrapResponse(BaseModel):
     cognitive_profile: CognitiveProfile = "standard"
     energy_mood_state: EnergyMoodState = "stable"
     tab_adaptations: TabSessionAdaptationDTO | None = None
+    session_type: SessionType = SessionType.FREE
+    rehearsal_spec: RehearsalSpec | None = None
+    explicit_choice_warning: str | None = None
+    # v2 (p5, p13): one short speaking invitation, or a reconnection message.
+    speech_nudge: SpeechNudgeDTO | None = None
+    # v2 (p6): first session after an absence longer than the margin starts lighter.
+    returning_after_absence: bool = False
+    welcome_back_message_pt: str | None = None
     created_at: datetime
 
     @field_validator("created_at")
@@ -532,11 +576,21 @@ class SessionDocument(BaseModel):
     recorded_backtracks: int = Field(default=0, ge=0)
     detected_chunks_buffer: list[IngestionCandidateChunk] = Field(default_factory=list)
     pending_error_node_ids: list[UUID] = Field(default_factory=list)
+    deferred_error_node_ids: list[UUID] = Field(default_factory=list)
+    energy_mood_declared: bool = False
     diagnostic_summary: DailyDiagnosticSummaryResponse | None = None
     gamification: GamificationSnapshot
     cognitive_profile: CognitiveProfile = "standard"
     energy_mood_state: EnergyMoodState = "stable"
     tab_adaptations: TabSessionAdaptationDTO | None = None
+    session_type: SessionType = SessionType.FREE
+    rehearsal_spec: RehearsalSpec | None = None
+    explicit_choice_warning: str | None = None
+    # v2 (p5, p13): one short speaking invitation, or a reconnection message.
+    speech_nudge: SpeechNudgeDTO | None = None
+    # v2 (p6): first session after an absence longer than the margin starts lighter.
+    returning_after_absence: bool = False
+    welcome_back_message_pt: str | None = None
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None = None
@@ -577,5 +631,11 @@ class SessionDocument(BaseModel):
             cognitive_profile=self.cognitive_profile,
             energy_mood_state=self.energy_mood_state,
             tab_adaptations=self.tab_adaptations,
+            session_type=self.session_type,
+            rehearsal_spec=self.rehearsal_spec,
+            explicit_choice_warning=self.explicit_choice_warning,
+            speech_nudge=self.speech_nudge,
+            returning_after_absence=self.returning_after_absence,
+            welcome_back_message_pt=self.welcome_back_message_pt,
             created_at=self.created_at,
         )

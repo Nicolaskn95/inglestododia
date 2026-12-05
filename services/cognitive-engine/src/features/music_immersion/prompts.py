@@ -108,7 +108,7 @@ def build_music_curator_level_note(cefr_band: str, *, tab_enabled: bool = False)
             "For A1/A2 learners, keep question, options, contextClue, and formNote in "
             "clear everyday Portuguese with zero abstract linguistics jargon, and pick "
             "frequent, concrete multi-word expressions (2-4 lines per excerpt)."
-            if band in {"A1", "A2"}
+            if band.upper() in {"PRE_A1", "A1", "A2"}
             else "Keep formNote concise (max 2 sentences) in Portuguese paired with clear L2 usage."
         ),
     ]

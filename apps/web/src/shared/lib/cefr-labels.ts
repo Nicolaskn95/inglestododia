@@ -7,6 +7,7 @@ import type {
 export type CefrCriterionKey = keyof CefrCriteriaBreakdown;
 
 const NEXT_CEFR_TARGET_MAP: Readonly<Record<CefrBand, string>> = {
+  pre_A1: "A1",
   A1: "A2",
   A2: "B1",
   B1: "B2",
@@ -20,6 +21,7 @@ export function getNextCefrTarget(band: CefrBand): string {
 }
 
 export const CEFR_BAND_DESCRIPTIONS: Readonly<Record<CefrBand, string>> = {
+  pre_A1: "Começando do zero (iniciante absoluto)",
   A1: "Iniciante (Breakthrough)",
   A2: "Básico (Waystage)",
   B1: "Intermediário (Threshold)",
@@ -27,6 +29,11 @@ export const CEFR_BAND_DESCRIPTIONS: Readonly<Record<CefrBand, string>> = {
   C1: "Avançado (Effective Operational Proficiency)",
   C2: "Maestria (Mastery)",
 };
+
+/** Display label for a level; pre_A1 reads as "Pré-A1". */
+export function formatCefrBandLabel(band: CefrBand): string {
+  return band === "pre_A1" ? "Pré-A1" : band;
+}
 
 export const CEFR_CRITERION_LABELS: Readonly<
   Record<CefrCriterionKey, { readonly title: string; readonly description: string }>

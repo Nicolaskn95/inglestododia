@@ -10,6 +10,7 @@ import type {
   CompleteSessionRequest,
   CreateSessionRequest,
   DailyDiagnosticSummaryResponse,
+  ExplicitRevealRequest,
   FeedbackTurnResponse,
   HomeDashboardResponse,
   LoginRequest,
@@ -30,6 +31,13 @@ import type {
   ProductionTurnTextRequest,
   SessionBootstrapResponse,
   SkipCefrOnboardingRequest,
+  Stage2RecastResponse,
+  CefrBand,
+  GoalCheckAnswerRequest,
+  LearnerProfileResponse,
+  SetGoalRequest,
+  SpeechNudgeAnswerResponse,
+  UpdateLearnerPreferencesRequest,
   SubmitFeedbackAttemptRequest,
   TelemetryOverviewResponse,
   TtsSynthesizeRequest,
@@ -155,6 +163,51 @@ export interface ApiClientPort {
     formData: FormData,
     options?: Pick<ApiRequestOptions, "signal">,
   ): Promise<FeedbackTurnResponse>;
+  /** v2 (p12, p16): show the answer at the learner's explicit request (after the warning). */
+  requestExplicitReveal(
+    errorNodeId: string,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<Stage2RecastResponse>;
+  /** v2 (p22): end a Pressure Rehearsal and start its post-rehearsal hint cycles. */
+  finishRehearsal(
+    sessionId: string,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<SessionBootstrapResponse>;
+  /** v2 learner profile (§7.2-§7.4): motivations, goal, level, preferences, nudges. */
+  fetchLearnerProfile(
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<LearnerProfileResponse>;
+  updateMotivations(
+    motivations: readonly string[],
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<LearnerProfileResponse>;
+  skipMotivations(
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<LearnerProfileResponse>;
+  setPersonalGoal(
+    req: SetGoalRequest,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<LearnerProfileResponse>;
+  answerGoalCheck(
+    req: GoalCheckAnswerRequest,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<LearnerProfileResponse>;
+  answerLevelProposal(
+    accept: boolean,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<LearnerProfileResponse>;
+  setLearnerLevel(
+    cefrBand: CefrBand,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<LearnerProfileResponse>;
+  updateLearnerPreferences(
+    req: UpdateLearnerPreferencesRequest,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<LearnerProfileResponse>;
+  answerSpeechNudge(
+    accepted: boolean,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<SpeechNudgeAnswerResponse>;
   completeSession(
     sessionId: string,
     req?: CompleteSessionRequest,
@@ -610,6 +663,89 @@ export function createApiClient(config?: ApiClientConfig): ApiClientPort {
           method: "POST",
           body: formData,
         },
+        { ...config, signal: options?.signal },
+      );
+    },
+    requestExplicitReveal(errorNodeId, options) {
+      const encodedErrorId = encodeURIComponent(errorNodeId);
+      const body: ExplicitRevealRequest = { acknowledged_warning: true };
+      return requestJson<Stage2RecastResponse>(
+        `/api/v1/feedback/${encodedErrorId}/explicit-reveal`,
+        {
+          method: "POST",
+          body: JSON.stringify(body),
+        },
+        { ...config, signal: options?.signal },
+      );
+    },
+    finishRehearsal(sessionId, options) {
+      const encodedSessionId = encodeURIComponent(sessionId);
+      return requestJson<SessionBootstrapResponse>(
+        `/api/v1/sessions/${encodedSessionId}/rehearsal/finish`,
+        { method: "POST" },
+        { ...config, signal: options?.signal },
+      );
+    },
+    fetchLearnerProfile(options) {
+      return requestJson<LearnerProfileResponse>(
+        "/api/v1/profile",
+        { method: "GET" },
+        { ...config, signal: options?.signal },
+      );
+    },
+    updateMotivations(motivations, options) {
+      return requestJson<LearnerProfileResponse>(
+        "/api/v1/profile/motivations",
+        { method: "PUT", body: JSON.stringify({ motivations }) },
+        { ...config, signal: options?.signal },
+      );
+    },
+    skipMotivations(options) {
+      return requestJson<LearnerProfileResponse>(
+        "/api/v1/profile/motivations/skip",
+        { method: "POST" },
+        { ...config, signal: options?.signal },
+      );
+    },
+    setPersonalGoal(req, options) {
+      return requestJson<LearnerProfileResponse>(
+        "/api/v1/profile/goal",
+        { method: "PUT", body: JSON.stringify(req) },
+        { ...config, signal: options?.signal },
+      );
+    },
+    answerGoalCheck(req, options) {
+      return requestJson<LearnerProfileResponse>(
+        "/api/v1/profile/goal/check",
+        { method: "POST", body: JSON.stringify(req) },
+        { ...config, signal: options?.signal },
+      );
+    },
+    answerLevelProposal(accept, options) {
+      return requestJson<LearnerProfileResponse>(
+        "/api/v1/profile/level-proposal",
+        { method: "POST", body: JSON.stringify({ accept }) },
+        { ...config, signal: options?.signal },
+      );
+    },
+    setLearnerLevel(cefrBand, options) {
+      return requestJson<LearnerProfileResponse>(
+        "/api/v1/profile/level",
+        { method: "PUT", body: JSON.stringify({ cefr_band: cefrBand }) },
+        { ...config, signal: options?.signal },
+      );
+    },
+    updateLearnerPreferences(req, options) {
+      return requestJson<LearnerProfileResponse>(
+        "/api/v1/profile/preferences",
+        { method: "PATCH", body: JSON.stringify(req) },
+        { ...config, signal: options?.signal },
+      );
+    },
+    answerSpeechNudge(accepted, options) {
+      return requestJson<SpeechNudgeAnswerResponse>(
+        "/api/v1/profile/speech-nudge",
+        { method: "POST", body: JSON.stringify({ accepted }) },
         { ...config, signal: options?.signal },
       );
     },

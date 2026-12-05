@@ -242,7 +242,8 @@ async def test_music_immersion_http_search_curate_attempt_practice_and_tab_fsrs_
         window = round(curated_ex["endSeconds"] - curated_ex["startSeconds"], 2)
         assert 6.0 <= window <= 15.0
 
-        # 5. Solve seeded A1 excerpt -> saves atomic ActiveChunk <= 150 tokens to learning_units
+        # 5. v2 (p20, p27): solving the multiple-choice step does NOT create an ActiveChunk;
+        # recognizing the phrase is a step toward speech, not a learning unit.
         excerpt_uuid = UUID(first_excerpt["excerpt_id"])
         stored_excerpt = await music_repo.get_excerpt(excerpt_uuid)
         assert stored_excerpt is not None
@@ -256,32 +257,31 @@ async def test_music_immersion_http_search_curate_attempt_practice_and_tab_fsrs_
         att_data = attempt_resp.json()
         assert att_data["is_correct"] is True
         assert att_data["xp_awarded"] == 15
-        assert att_data["fsrs_unit_id"] is not None
+        assert att_data["fsrs_unit_id"] is None
+        assert att_data["fsrs_skipped_reason"]
         assert att_data["context_clue"]
         assert att_data["form_note"]
         assert len(att_data["spoken_to_standard"]) >= 1
+        assert await rag_repo.list_learning_units(user_id) == []
 
-        saved_units = await rag_repo.list_learning_units(user_id)
-        assert len(saved_units) == 1
-        assert saved_units[0].unit_type == UnitType.ACTIVE_CHUNK
-        assert saved_units[0].origin_mode == "music_immersion"
-        assert len(saved_units[0].embedding_text.split()) <= 150
-
-        # 6. Optional shadowing & written practice updates FSRS spontaneous_fr_successes
+        # 6. The learner's own written sentence creates the atomic ActiveChunk (anchor = it)
+        own_sentence = f"I always {stored_excerpt.target.phrase} small problems calmly."
         practice_resp = await client.post(
             f"/api/v1/music/excerpts/{excerpt_uuid}/practice",
-            json={
-                "mode": "written",
-                "sentence": f"I always {stored_excerpt.target.phrase} small problems calmly.",
-            },
+            json={"mode": "written", "sentence": own_sentence},
         )
         assert practice_resp.status_code == 200
         prac_data = practice_resp.json()
         assert prac_data["accepted"] is True
         assert prac_data["xp_awarded"] == 10
+        assert prac_data["fsrs_unit_id"] is not None
 
-        updated_units = await rag_repo.list_learning_units(user_id)
-        assert updated_units[0].spontaneous_fr_successes == 1
+        saved_units = await rag_repo.list_learning_units(user_id)
+        assert len(saved_units) == 1
+        assert saved_units[0].unit_type == UnitType.ACTIVE_CHUNK
+        assert saved_units[0].origin_mode == "music_immersion"
+        assert saved_units[0].user_anchor_sentence == own_sentence
+        assert len(saved_units[0].embedding_text.split()) <= 150
 
         # 7. Accelerated mood TAB pacing guard blocks new FSRS card injection gracefully
         await rag_repo.upsert_user_profile(

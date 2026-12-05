@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import re
-from datetime import UTC
+from datetime import UTC, datetime
+from typing import Literal
+from uuid import UUID
 from zoneinfo import ZoneInfo
 
 from core.clock import ClockPort
@@ -18,12 +20,12 @@ from features.fsrs_scheduler.schemas import FSRSCardState, MemoryStage
 from features.fsrs_scheduler.service import FSRSSchedulerService
 from features.memory_rag.repository import MemoryRAGRepositoryPort
 from features.memory_rag.schemas import (
-    AffectiveFrictionEvent,
     EpisodicSummaryDocument,
     IngestionCandidateChunk,
     IngestionCandidateError,
     IngestionReport,
     LearningUnitDocument,
+    PendingOccurrenceRecord,
     SessionEndPayload,
     UnitType,
 )
@@ -35,13 +37,13 @@ DEBT_FREEZE_THRESHOLD_SEC: float = 480.0
 ERROR_DEDUP_MIN_COSINE: float = 0.92
 CHUNK_DEDUP_MIN_COSINE: float = 0.90
 MIN_ASR_CONFIDENCE: float = 0.70
-MIN_SPEAKING_DURATION_SEC: float = 60.0
-MIN_WRITING_WORD_COUNT: int = 50
 MAX_CONTEXT_EXAMPLES_FIFO: int = 5
 
 _TOKEN_RE = re.compile(r"[a-zA-Z0-9']+")
 
 CEFR_ORDER: dict[str, int] = {
+    "PRE_A1": 0,
+    "pre_A1": 0,
     "A1": 1,
     "A2": 2,
     "B1": 3,
@@ -202,6 +204,29 @@ def _error_priority_key(candidate: IngestionCandidateError) -> tuple[int, int, i
     )
 
 
+def _merge_fluency_metrics(
+    existing: dict[str, float],
+    incoming: dict[str, float],
+    *,
+    prior_sessions: int,
+) -> dict[str, float]:
+    """Merge per-session fluency metrics into the daily summary.
+
+    Totals (seconds, words, backtracks) are summed; averages are session-weighted.
+    """
+    summed_keys = {"active_production_seconds", "word_count", "backtrack_count"}
+    merged: dict[str, float] = dict(existing)
+    weight = max(prior_sessions, 1)
+    for key, value in incoming.items():
+        if key not in merged:
+            merged[key] = value
+        elif key in summed_keys:
+            merged[key] = round(merged[key] + value, 4)
+        else:
+            merged[key] = round((merged[key] * weight + value) / (weight + 1), 4)
+    return merged
+
+
 class AtomicIngestionPipeline:
     """Enforces anti-pollution, typo/ASR filtering, session/daily caps, and vector dedup."""
 
@@ -254,8 +279,96 @@ class AtomicIngestionPipeline:
         )
         return _truncate_tokens(raw, 150)
 
+    async def _ingest_error_candidate(
+        self,
+        candidate: IngestionCandidateError,
+        *,
+        user_id: UUID,
+        cefr_band: str,
+        origin_mode: str,
+        now_utc: datetime,
+        allow_create: bool = True,
+    ) -> Literal["merged", "created", "deferred"]:
+        """Merge a recurrence into its ErrorNode or create a new one (if allowed)."""
+        emb_text = self._build_error_embedding_text(candidate)
+        embedding = (await self._embedding_provider.embed_texts([emb_text]))[0]
+        duplicate = await self._repository.find_similar_learning_unit(
+            user_id=user_id,
+            unit_type=UnitType.ERROR_NODE,
+            query_embedding=embedding,
+            min_cosine=ERROR_DEDUP_MIN_COSINE,
+            error_category=candidate.error_category,
+        )
+        if duplicate is not None:
+            existing_unit, _sim = duplicate
+            new_example = candidate.context_example.strip() or candidate.original_span.strip()
+            examples = [*existing_unit.context_examples, new_example][-MAX_CONTEXT_EXAMPLES_FIFO:]
+            merged_stage = (
+                MemoryStage.DECLARATIVE
+                if existing_unit.memory_stage == MemoryStage.PROCEDURAL
+                else existing_unit.memory_stage
+            )
+            merged = existing_unit.model_copy(
+                update={
+                    "occurrence_count": existing_unit.occurrence_count + 1,
+                    "context_examples": examples,
+                    "feedback_state": FeedbackState.DETECTED,
+                    "attempt_count": 0,
+                    "hint_round": 0,
+                    "recast_shown": False,
+                    "memory_stage": merged_stage,
+                    # v2: a recurrence also reopens units that left review (target_reached).
+                    "fsrs": existing_unit.fsrs.model_copy(update={"target_reached": False}),
+                    "updated_at": now_utc,
+                }
+            )
+            await self._repository.update_learning_unit(merged)
+            return "merged"
+
+        if not allow_create:
+            return "deferred"
+
+        initial_d0 = FSRSSchedulerService.compute_initial_difficulty(
+            salience_level=candidate.salience_level.value
+        )
+        example_text = candidate.context_example.strip() or candidate.original_span.strip()
+        new_error = LearningUnitDocument(
+            user_id=user_id,
+            unit_type=UnitType.ERROR_NODE,
+            cefr_band=cefr_band,
+            origin_mode=origin_mode,
+            canonical_text=candidate.normalized_pattern.strip() or candidate.original_span,
+            original_span=candidate.original_span.strip(),
+            target_correction=candidate.target_correction.strip(),
+            abstract_rule=candidate.abstract_rule.strip() or candidate.error_category.value,
+            contrastive_explanation=(
+                candidate.contrastive_explanation.strip()
+                or f"Adjust the {candidate.error_category.value.replace('_', ' ')} structure."
+            ),
+            error_category=candidate.error_category,
+            salience_level=candidate.salience_level,
+            noticed=True,
+            feedback_state=FeedbackState.DETECTED,
+            attempt_count=0,
+            occurrence_count=1,
+            context_examples=[example_text],
+            memory_stage=MemoryStage.DECLARATIVE,
+            fsrs=FSRSCardState(
+                due_at=now_utc,
+                stability=0.0,
+                difficulty=initial_d0,
+                fsrs_state=0,
+            ),
+            embedding_text=emb_text,
+            embedding=embedding,
+            created_at=now_utc,
+            updated_at=now_utc,
+        )
+        await self._repository.upsert_learning_unit(new_error)
+        return "created"
+
     async def ingest_session(self, payload: SessionEndPayload) -> IngestionReport:
-        """Process a completed or abandoned session into atomic memory units."""
+        """Process a finished session (of any length) into atomic memory units."""
         now_utc = self._clock.now_utc()
         if now_utc.tzinfo is None:
             now_utc = now_utc.replace(tzinfo=UTC)
@@ -269,36 +382,17 @@ class AtomicIngestionPipeline:
                 created_at=now_utc,
             )
 
-        min_speaking_sec = (
-            payload.min_speaking_duration_sec
-            if payload.min_speaking_duration_sec is not None
-            else MIN_SPEAKING_DURATION_SEC
+        # v2 (p11, p15): there is no minimum session floor and leaving early is not
+        # abandonment. Only a session with no practice at all produces nothing.
+        has_practice = (
+            payload.audio_duration_sec > 0
+            or payload.word_count > 0
+            or bool(payload.candidate_errors)
+            or bool(payload.candidate_chunks)
+            or bool(payload.pre_recorded_error_categories)
         )
-        min_writing_words = (
-            payload.min_writing_word_count
-            if payload.min_writing_word_count is not None
-            else MIN_WRITING_WORD_COUNT
-        )
-        is_abandoned = (
-            payload.modality == "speaking" and payload.audio_duration_sec < min_speaking_sec
-        ) or (payload.modality == "writing" and payload.word_count < min_writing_words)
-        if is_abandoned:
-            await self._repository.record_friction_event(
-                AffectiveFrictionEvent(
-                    user_id=payload.user_id,
-                    session_id=payload.session_id,
-                    reason="abandoned_below_threshold",
-                    modality=payload.modality,
-                    created_at=now_utc,
-                )
-            )
-            return IngestionReport(
-                session_id=payload.session_id,
-                abandoned=True,
-                episodic_summary_saved=False,
-                friction_event_recorded=True,
-                discard_reasons=["abandoned_below_threshold"],
-            )
+        if not has_practice:
+            return IngestionReport(session_id=payload.session_id)
 
         report = IngestionReport(session_id=payload.session_id)
 
@@ -324,6 +418,32 @@ class AtomicIngestionPipeline:
                 user_timezone=payload.user_timezone,
             )
             remaining_daily_budget = max(0, daily_cap - created_today)
+
+        # 0. Promote pending occurrences from earlier days first, by priority (v2, p23).
+        user_zone = ZoneInfo(payload.user_timezone)
+        today_local = now_utc.astimezone(user_zone).date()
+        pending_records = [
+            rec
+            for rec in await self._repository.list_pending_occurrences(payload.user_id)
+            if rec.created_at.astimezone(user_zone).date() < today_local
+        ]
+        pending_records.sort(key=lambda rec: (_error_priority_key(rec.candidate), rec.created_at))
+        for record in pending_records:
+            if remaining_daily_budget <= 0:
+                break
+            outcome = await self._ingest_error_candidate(
+                record.candidate,
+                user_id=payload.user_id,
+                cefr_band=record.user_cefr_band,
+                origin_mode=record.origin_mode,
+                now_utc=now_utc,
+            )
+            await self._repository.delete_pending_occurrence(
+                user_id=payload.user_id, occurrence_id=record.occurrence_id
+            )
+            report.pending_occurrences_promoted += 1
+            if outcome == "created":
+                remaining_daily_budget -= 1
 
         # 1. Filter candidate ErrorNodes
         valid_errors: list[IngestionCandidateError] = []
@@ -362,96 +482,49 @@ class AtomicIngestionPipeline:
             if candidate.error_category.value not in top_categories_seen:
                 top_categories_seen.append(candidate.error_category.value)
 
-            emb_text = self._build_error_embedding_text(candidate)
-            embedding = (await self._embedding_provider.embed_texts([emb_text]))[0]
-            duplicate = await self._repository.find_similar_learning_unit(
-                user_id=payload.user_id,
-                unit_type=UnitType.ERROR_NODE,
-                query_embedding=embedding,
-                min_cosine=ERROR_DEDUP_MIN_COSINE,
-                error_category=candidate.error_category,
-            )
-            if duplicate is not None:
-                existing_unit, _sim = duplicate
-                new_example = candidate.context_example.strip() or candidate.original_span.strip()
-                examples = [*existing_unit.context_examples, new_example][
-                    -MAX_CONTEXT_EXAMPLES_FIFO:
-                ]
-                merged_stage = (
-                    MemoryStage.DECLARATIVE
-                    if existing_unit.memory_stage == MemoryStage.PROCEDURAL
-                    else existing_unit.memory_stage
-                )
-                merged = existing_unit.model_copy(
-                    update={
-                        "occurrence_count": existing_unit.occurrence_count + 1,
-                        "context_examples": examples,
-                        "feedback_state": FeedbackState.DETECTED,
-                        "attempt_count": 0,
-                        "recast_shown": False,
-                        "memory_stage": merged_stage,
-                        "updated_at": now_utc,
-                    }
-                )
-                await self._repository.update_learning_unit(merged)
-                report.error_nodes_merged += 1
-                continue
-
-            if (
+            at_cap = (
                 report.error_nodes_created >= MAX_ERROR_NODES_PER_SESSION
                 or remaining_daily_budget <= 0
-            ):
-                report.error_nodes_discarded += 1
-                report.discard_reasons.append("session_or_daily_error_cap")
-                continue
-
-            initial_d0 = FSRSSchedulerService.compute_initial_difficulty(
-                salience_level=candidate.salience_level.value
             )
-            example_text = candidate.context_example.strip() or candidate.original_span.strip()
-            new_error = LearningUnitDocument(
+            outcome = await self._ingest_error_candidate(
+                candidate,
                 user_id=payload.user_id,
-                unit_type=UnitType.ERROR_NODE,
                 cefr_band=payload.user_cefr_band,
                 origin_mode=payload.session_mode,
-                canonical_text=candidate.normalized_pattern.strip() or candidate.original_span,
-                original_span=candidate.original_span.strip(),
-                target_correction=candidate.target_correction.strip(),
-                abstract_rule=candidate.abstract_rule.strip() or candidate.error_category.value,
-                contrastive_explanation=(
-                    candidate.contrastive_explanation.strip()
-                    or f"Adjust the {candidate.error_category.value.replace('_', ' ')} structure."
-                ),
-                error_category=candidate.error_category,
-                salience_level=candidate.salience_level,
-                noticed=True,
-                feedback_state=FeedbackState.DETECTED,
-                attempt_count=0,
-                occurrence_count=1,
-                context_examples=[example_text],
-                memory_stage=MemoryStage.DECLARATIVE,
-                fsrs=FSRSCardState(
-                    due_at=now_utc,
-                    stability=0.0,
-                    difficulty=initial_d0,
-                    fsrs_state=0,
-                ),
-                embedding_text=emb_text,
-                embedding=embedding,
-                created_at=now_utc,
-                updated_at=now_utc,
+                now_utc=now_utc,
+                allow_create=not at_cap,
             )
-            await self._repository.upsert_learning_unit(new_error)
-            report.error_nodes_created += 1
-            remaining_daily_budget -= 1
+            if outcome == "merged":
+                report.error_nodes_merged += 1
+            elif outcome == "created":
+                report.error_nodes_created += 1
+                remaining_daily_budget -= 1
+            else:
+                # v2: errors above the cap are not discarded; they wait as pending occurrences.
+                await self._repository.save_pending_occurrence(
+                    PendingOccurrenceRecord(
+                        user_id=payload.user_id,
+                        candidate=candidate,
+                        user_cefr_band=payload.user_cefr_band,
+                        origin_mode=payload.session_mode,
+                        created_at=now_utc,
+                    )
+                )
+                report.pending_occurrences_saved += 1
+                report.discard_reasons.append("deferred_to_pending_occurrence")
 
         # 2. Filter candidate ActiveChunks
-        user_rank = CEFR_ORDER.get(payload.user_cefr_band.upper(), 4)
+        # v2 (p20, p27): an expression is registered when it is new for the learner or above
+        # their level (already registered ones merge below), and ALWAYS needs the learner's
+        # own sentence. Seeing or hearing alone never creates a unit.
         for chunk in payload.candidate_chunks:
             chunk_tokens = len(_tokenize(chunk.canonical_text))
             anchor_tokens = len(_tokenize(chunk.user_anchor_sentence))
-            chunk_rank = CEFR_ORDER.get(chunk.cefr_band.upper(), user_rank)
 
+            if not chunk.user_anchor_sentence.strip():
+                report.active_chunks_discarded += 1
+                report.discard_reasons.append("chunk_without_own_sentence")
+                continue
             if not chunk.noticed or not chunk.used_without_recast:
                 report.active_chunks_discarded += 1
                 report.discard_reasons.append("chunk_unnoticed_or_recast")
@@ -464,11 +537,6 @@ class AtomicIngestionPipeline:
                 report.active_chunks_discarded += 1
                 report.discard_reasons.append("chunk_anchor_too_short")
                 continue
-            if chunk_rank < user_rank - 1:
-                report.active_chunks_discarded += 1
-                report.discard_reasons.append("chunk_trivial_cefr")
-                continue
-
             emb_text = self._build_chunk_embedding_text(chunk)
             embedding = (await self._embedding_provider.embed_texts([emb_text]))[0]
             duplicate = await self._repository.find_similar_learning_unit(
@@ -531,33 +599,83 @@ class AtomicIngestionPipeline:
             report.active_chunks_created += 1
             remaining_daily_budget -= 1
 
-        # 3. Persist exactly 1 structured EpisodicSummary
-        merged_categories: list[str] = list(top_categories_seen)
-        for pre_cat in payload.pre_recorded_error_categories:
-            if pre_cat not in merged_categories:
-                merged_categories.append(pre_cat)
+        # 3. Upsert exactly 1 structured EpisodicSummary per local civil day (v2, p20, p28)
+        local_date = now_utc.astimezone(ZoneInfo(payload.user_timezone)).date().isoformat()
+        existing_summary = await self._repository.get_episodic_summary_for_date(
+            user_id=payload.user_id,
+            local_date=local_date,
+        )
+        merged_categories: list[str] = (
+            list(existing_summary.top_error_categories) if existing_summary else []
+        )
+        for cat in [*top_categories_seen, *payload.pre_recorded_error_categories]:
+            if cat not in merged_categories:
+                merged_categories.append(cat)
         top_categories = merged_categories[:3]
-        friction_flag = report.error_nodes_created >= 3 or len(merged_categories) >= 3
+        friction_flag = (
+            report.error_nodes_created >= 3
+            or len(merged_categories) >= 3
+            or bool(existing_summary and existing_summary.friction_flag)
+        )
         summary_emb_text = self._build_episodic_embedding_text(
             payload=payload,
             top_categories=top_categories,
             friction_flag=friction_flag,
         )
         summary_embedding = (await self._embedding_provider.embed_texts([summary_emb_text]))[0]
-        summary = EpisodicSummaryDocument(
-            user_id=payload.user_id,
-            session_id=payload.session_id,
-            modality=payload.modality,
-            genre_pair=f"{payload.session_mode}:{payload.session_track}",
-            topic_tags=list(payload.topic_tags),
-            top_error_categories=top_categories,
-            fluency_metrics=dict(payload.fluency_metrics),
-            friction_flag=friction_flag,
-            is_archived=False,
-            embedding_text=summary_emb_text,
-            embedding=summary_embedding,
-            created_at=now_utc,
-        )
+        if existing_summary is None:
+            summary = EpisodicSummaryDocument(
+                user_id=payload.user_id,
+                session_id=payload.session_id,
+                local_date=local_date,
+                session_ids=[payload.session_id],
+                session_count=1,
+                modality=payload.modality,
+                modalities=[payload.modality],
+                genre_pair=f"{payload.session_mode}:{payload.session_track}",
+                topic_tags=list(payload.topic_tags),
+                top_error_categories=top_categories,
+                fluency_metrics=dict(payload.fluency_metrics),
+                friction_flag=friction_flag,
+                is_archived=False,
+                embedding_text=summary_emb_text,
+                embedding=summary_embedding,
+                created_at=now_utc,
+                updated_at=now_utc,
+            )
+        else:
+            is_new_session = payload.session_id not in existing_summary.session_ids
+            session_ids = (
+                [*existing_summary.session_ids, payload.session_id]
+                if is_new_session
+                else list(existing_summary.session_ids)
+            )
+            modalities = list(existing_summary.modalities)
+            if payload.modality not in modalities:
+                modalities.append(payload.modality)
+            topic_tags = list(existing_summary.topic_tags)
+            for tag in payload.topic_tags:
+                if tag not in topic_tags:
+                    topic_tags.append(tag)
+            summary = existing_summary.model_copy(
+                update={
+                    "session_ids": session_ids,
+                    "session_count": len(session_ids),
+                    "modalities": modalities,
+                    "topic_tags": topic_tags,
+                    "top_error_categories": top_categories,
+                    "fluency_metrics": _merge_fluency_metrics(
+                        existing_summary.fluency_metrics,
+                        dict(payload.fluency_metrics),
+                        prior_sessions=existing_summary.session_count,
+                    ),
+                    "friction_flag": friction_flag,
+                    "is_archived": False,
+                    "embedding_text": summary_emb_text,
+                    "embedding": summary_embedding,
+                    "updated_at": now_utc,
+                }
+            )
         await self._repository.upsert_episodic_summary(summary)
         report.episodic_summary_saved = True
         return report

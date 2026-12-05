@@ -8,11 +8,12 @@ from datetime import UTC, datetime
 from typing import Literal, Protocol, cast
 from uuid import UUID, uuid4
 
+from core.cefr import PRE_A1_MAX_PLACEMENT_SCORE
 from core.clock import ClockPort
 from core.embeddings import EmbeddingPort
 from core.exceptions import ResourceNotFoundError
 from core.gemini_client import TabPromptContext
-from features.auth.schemas import CognitiveProfile, UserDocument, UserSessionDTO
+from features.auth.schemas import CefrBand, CognitiveProfile, UserDocument, UserSessionDTO
 from features.cefr_assessment.schemas import (
     CefrAssessmentRequest,
     CefrDetectedErrorItem,
@@ -34,6 +35,7 @@ MAX_ATOMIC_EMBEDDING_WORDS: int = 120
 _WORD_RE = re.compile(r"[a-zA-Z0-9']+")
 
 CEFR_LEVEL_ORDER: dict[str, int] = {
+    "pre_A1": 0,
     "A1": 1,
     "A2": 2,
     "B1": 3,
@@ -277,11 +279,17 @@ class CefrAssessmentService:
             }
         )
         updated_profile["user_id"] = str(user_id)
-        updated_profile["cefr_band"] = calibrated.cefr_level
+        # v2 (p7, p25): a very low A1 placement starts the learner at pre_A1.
+        updated_profile["cefr_band"] = (
+            "pre_A1"
+            if calibrated.cefr_level == "A1"
+            and calibrated.numeric_score <= PRE_A1_MAX_PLACEMENT_SCORE
+            else calibrated.cefr_level
+        )
         updated_profile["onboarding_completed"] = True
         updated_profile["updated_at"] = now_utc
         updated_profile["cefr_profile"] = {
-            "cefr_level": calibrated.cefr_level,
+            "cefr_level": updated_profile["cefr_band"],
             "numeric_score": calibrated.numeric_score,
             "confidence_score": calibrated.confidence_score,
             "criteria_breakdown": calibrated.criteria_breakdown.model_dump(mode="python"),
@@ -366,8 +374,10 @@ class CefrAssessmentService:
                         "context_examples": examples,
                         "feedback_state": FeedbackState.DETECTED,
                         "attempt_count": 0,
+                        "hint_round": 0,
                         "recast_shown": False,
                         "memory_stage": merged_stage,
+                        "fsrs": existing_unit.fsrs.model_copy(update={"target_reached": False}),
                         "updated_at": now_utc,
                     }
                 )
@@ -435,7 +445,7 @@ class CefrAssessmentService:
         self,
         *,
         user_id: UUID,
-        cefr_band: CefrLevel = "B1",
+        cefr_band: CefrBand = "B1",
         cognitive_profile: CognitiveProfile = "standard",
     ) -> UserSessionDTO:
         """Mark onboarding completed without a written diagnostic using chosen starting defaults."""

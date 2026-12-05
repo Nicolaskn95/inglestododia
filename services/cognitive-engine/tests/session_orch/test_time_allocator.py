@@ -51,7 +51,7 @@ def test_allocate_session_time_exact_20_60_20_split(
     assert allocation.warmup_item_cap in {2, 3, 4, 5}
 
 
-@pytest.mark.parametrize("invalid_duration", [5, 12, 25, 45, 0, -10])
+@pytest.mark.parametrize("invalid_duration", [12, 25, 45, 0, -10])
 def test_allocate_session_time_rejects_unsupported_durations(invalid_duration: int) -> None:
     """Unsupported durations must raise ValueError instead of silently distorting ratios."""
     with pytest.raises(ValueError, match="Unsupported session duration"):

@@ -1,4 +1,8 @@
-"""Consistency XP and local-timezone streak logic for daily practice motivation."""
+"""Consistency XP and local-timezone streak logic for daily practice motivation.
+
+v2 (model p6): the streak tolerates a configurable absence margin for every profile, and
+`total_practice_days` counts every local day with any practice — it never decreases.
+"""
 
 from __future__ import annotations
 
@@ -54,6 +58,8 @@ def build_gamification_snapshot(
     if raw is None:
         return GamificationSnapshot(daily_goal_xp=DEFAULT_DAILY_GOAL_XP)
 
+    stored_total_days = _as_non_negative_int(raw.get("total_practice_days"), 0)
+
     stored_streak = _as_non_negative_int(raw.get("current_streak_days"), 0)
     longest_streak = _as_non_negative_int(raw.get("longest_streak_days"), stored_streak)
     total_xp = _as_non_negative_int(raw.get("total_xp"), 0)
@@ -61,7 +67,11 @@ def build_gamification_snapshot(
     daily_goal_xp = max(1, _as_non_negative_int(raw.get("daily_goal_xp"), DEFAULT_DAILY_GOAL_XP))
     last_active_date = _parse_iso_date(raw.get("last_active_local_date"))
 
+    if stored_total_days == 0 and last_active_date is not None:
+        # Legacy documents predate the counter: count at least the last active day.
+        stored_total_days = 1
     streak_protected_by_grace = False
+    streak_reset_after_absence = False
     if last_active_date is None:
         active_streak = 0
         daily_xp_today = 0
@@ -78,6 +88,7 @@ def build_gamification_snapshot(
             streak_protected_by_grace = True
         else:
             active_streak = 0
+            streak_reset_after_absence = stored_streak > 0
 
     return GamificationSnapshot(
         current_streak_days=active_streak,
@@ -88,6 +99,8 @@ def build_gamification_snapshot(
         completed_today=daily_xp_today >= daily_goal_xp,
         last_active_local_date=last_active_date.isoformat() if last_active_date else None,
         streak_protected_by_grace=streak_protected_by_grace,
+        total_practice_days=stored_total_days,
+        highlight_total_days=streak_reset_after_absence,
     )
 
 
@@ -108,6 +121,8 @@ def apply_consistency_xp(
     yesterday = today - timedelta(days=1)
     last_active = _parse_iso_date(snapshot.last_active_local_date)
 
+    is_new_practice_day = last_active != today
+    new_total_days = snapshot.total_practice_days + (1 if is_new_practice_day else 0)
     if last_active == today:
         new_streak = max(1, snapshot.current_streak_days)
         new_daily_xp = snapshot.daily_xp_today + xp_delta
@@ -137,4 +152,6 @@ def apply_consistency_xp(
         completed_today=new_daily_xp >= snapshot.daily_goal_xp,
         last_active_local_date=today_str,
         streak_protected_by_grace=False,
+        total_practice_days=new_total_days,
+        highlight_total_days=snapshot.highlight_total_days and new_streak <= 1,
     )

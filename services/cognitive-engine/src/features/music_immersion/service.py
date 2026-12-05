@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 from fsrs import Rating
 
 from core.clock import ClockPort
+from core.config import get_settings
 from core.embeddings import EmbeddingPort
 from core.exceptions import CognitiveEngineError, ResourceNotFoundError
 from core.gemini_client import GeminiPort, TabPromptContext
@@ -19,6 +20,7 @@ from features.fsrs_scheduler.schemas import (
     TaskMeasureType,
 )
 from features.fsrs_scheduler.service import FSRSSchedulerService
+from features.learner_profile.service import load_learner_profile
 from features.memory_rag.ingestion import (
     CHUNK_DEDUP_MIN_COSINE,
     DEBT_FREEZE_THRESHOLD_SEC,
@@ -62,17 +64,30 @@ from features.session_orch.gamification import (
     local_date_str,
 )
 from features.session_orch.tab_adaptation import (
-    TAB_COMPASSIONATE_GRACE_DAYS,
     TAB_MAX_NEW_UNITS_PER_DAY,
     TAB_PACING_GUARD_SESSIONS_THRESHOLD,
 )
 
-_CEFR_RANK: dict[str, int] = {"A1": 1, "A2": 2, "B1": 3, "B2": 4, "C1": 5, "C2": 6}
+_CEFR_RANK: dict[str, int] = {
+    "PRE_A1": 0,
+    "pre_A1": 0,
+    "A1": 1,
+    "A2": 2,
+    "B1": 3,
+    "B2": 4,
+    "C1": 5,
+    "C2": 6,
+}
 XP_MUSIC_CORRECT: int = 15
 XP_MUSIC_EFFORT: int = 5
 XP_MUSIC_PRACTICE_BONUS: int = 10
 TAB_RECOMMENDED_EXCERPT_CAP: int = 2
 TAB_BREAK_INTERVAL: int = 2
+
+
+MUSIC_CHUNK_NEEDS_OWN_SENTENCE_PT: str = (
+    "A expressão entra na sua memória quando você escrever ou falar uma frase sua com ela."
+)
 
 
 def _ensure_utc(dt: datetime) -> datetime:
@@ -182,7 +197,7 @@ class MusicImmersionService:
             default_cefr_band=default_cefr_band,
             default_timezone=default_timezone,
         )
-        grace_days = TAB_COMPASSIONATE_GRACE_DAYS if is_tab else 0
+        grace_days = get_settings().streak_grace_days  # v2 (p6): margin for every profile
         raw_gam = await self._rag_repo.get_gamification(user_id)
         gamification = build_gamification_snapshot(
             raw_gam,
@@ -469,8 +484,14 @@ class MusicImmersionService:
         energy_mood: str,
         user_timezone: str,
         now_utc: datetime,
+        own_sentence: str,
     ) -> tuple[UUID | None, str | None]:
-        """Persist target phrase as atomic ActiveChunk <= 150 tokens within FSRS cap."""
+        """Persist target phrase as atomic ActiveChunk <= 150 tokens within FSRS cap.
+
+        v2 (p20, p27): the anchor is ALWAYS the learner's own sentence, never the lyrics.
+        """
+        if not own_sentence.strip():
+            return None, MUSIC_CHUNK_NEEDS_OWN_SENTENCE_PT
         sessions_today = 0
         recent_sessions = await self._rag_repo.list_recent_sessions(user_id=user_id, limit=30)
         today_str = local_date_str(now_utc, user_timezone)
@@ -521,7 +542,7 @@ class MusicImmersionService:
                 f"Limite diário de {daily_cap} novos itens já atingido para proteger retenção.",
             )
 
-        anchor_line = " ".join(line.text for line in excerpt.lines[:2]).strip()[:180]
+        anchor_line = own_sentence.strip()[:180]
         raw_emb_text = (
             f"[chunk:{excerpt.cefr_band}] {excerpt.target.phrase} "
             f"| type: {excerpt.target.type} | anchor: {anchor_line}"
@@ -594,7 +615,7 @@ class MusicImmersionService:
         if not was_already_solved:
             xp_delta = XP_MUSIC_CORRECT if is_correct else XP_MUSIC_EFFORT
 
-        grace_days = TAB_COMPASSIONATE_GRACE_DAYS if is_tab else 0
+        grace_days = get_settings().streak_grace_days  # v2 (p6): margin for every profile
         raw_gam = await self._rag_repo.get_gamification(user_id)
         current_gam = build_gamification_snapshot(
             raw_gam,
@@ -617,14 +638,14 @@ class MusicImmersionService:
         fsrs_unit_id = prior_attempt.saved_fsrs_unit_id if prior_attempt else None
         fsrs_skipped_reason: str | None = None
         if request.save_to_fsrs and is_correct and fsrs_unit_id is None:
-            fsrs_unit_id, fsrs_skipped_reason = await self._maybe_save_chunk_to_fsrs(
-                user_id=user_id,
-                excerpt=excerpt,
-                is_tab=is_tab,
-                energy_mood=energy_mood,
-                user_timezone=timezone,
-                now_utc=now_utc,
-            )
+            # v2: recognizing the phrase (multiple choice) is a step, not a unit. The
+            # Expression is registered only from the learner's own sentence (practice step).
+            fsrs_skipped_reason = MUSIC_CHUNK_NEEDS_OWN_SENTENCE_PT
+        _ = energy_mood
+        learner_profile = await load_learner_profile(self._rag_repo, user_id)
+        practice_invited = not learner_profile.preferences.multiple_choice_only
+        if not practice_invited:
+            fsrs_skipped_reason = None
 
         attempt_record = MusicAttemptRecord(
             attempt_id=prior_attempt.attempt_id if prior_attempt else uuid4(),
@@ -653,6 +674,7 @@ class MusicImmersionService:
             xp_awarded=xp_delta,
             fsrs_unit_id=fsrs_unit_id,
             fsrs_skipped_reason=fsrs_skipped_reason,
+            practice_invited=practice_invited,
             gamification=updated_gam,
         )
 
@@ -679,7 +701,7 @@ class MusicImmersionService:
             default_cefr_band=default_cefr_band,
             default_timezone=default_timezone,
         )
-        grace_days = TAB_COMPASSIONATE_GRACE_DAYS if is_tab else 0
+        grace_days = get_settings().streak_grace_days  # v2 (p6): margin for every profile
         prior = await self._music_repo.get_attempt(user_id, excerpt_id)
 
         if request.mode == "shadowing":
@@ -769,7 +791,25 @@ class MusicImmersionService:
             updated_gam = current_gam
 
         linked_unit_id = prior.saved_fsrs_unit_id if prior else None
-        if linked_unit_id is not None and not already_practiced and request.mode == "written":
+        if linked_unit_id is None and request.mode == "written" and accepted:
+            # v2: the learner's own sentence is what creates the Expression (ActiveChunk).
+            _cefr, _tz, _tab, energy_mood = await self._resolve_user_context(
+                user_id=user_id,
+                default_cefr_band=default_cefr_band,
+                default_timezone=default_timezone,
+            )
+            linked_unit_id, _skipped = await self._maybe_save_chunk_to_fsrs(
+                user_id=user_id,
+                excerpt=excerpt,
+                is_tab=is_tab,
+                energy_mood=energy_mood,
+                user_timezone=timezone,
+                now_utc=now_utc,
+                own_sentence=sentence_to_save,
+            )
+            if prior is not None and linked_unit_id is not None:
+                prior = prior.model_copy(update={"saved_fsrs_unit_id": linked_unit_id})
+        elif linked_unit_id is not None and not already_practiced and request.mode == "written":
             unit = await self._rag_repo.get_learning_unit(user_id, linked_unit_id)
             if unit is not None:
                 signals = PerformanceSignals(

@@ -9,7 +9,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-CefrBand = Literal["A1", "A2", "B1", "B2", "C1", "C2"]
+# v2 (p7, p25): the scale starts at the absolute beginner (pre_A1).
+CefrBand = Literal["pre_A1", "A1", "A2", "B1", "B2", "C1", "C2"]
 CognitiveProfile = Literal["standard", "tab_support"]
 
 

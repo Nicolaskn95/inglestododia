@@ -237,9 +237,10 @@ class LeakingGeminiStub:
         hint_type: str,
         context_sentence: str = "",
         tab_context: TabPromptContext | None = None,
+        cefr_band: str = "B2",
     ) -> str:
         """Return a hint that intentionally leaks target_correction to test HintLeakGuard."""
-        _ = tab_context
+        _ = (tab_context, cefr_band)
         self.hint_calls.append(
             {
                 "original_span": original_span,
@@ -333,6 +334,7 @@ class LeakingGeminiStub:
         audio_bytes: bytes | None = None,
         audio_mime_type: str | None = None,
         tab_context: TabPromptContext | None = None,
+        personal_goal: str | None = None,
     ) -> GeminiProductionAnalysis:
         """Return configurable GeminiProductionAnalysis (defaults to a leaking Stage 1 hint)."""
         self.production_analysis_calls.append(
@@ -347,6 +349,7 @@ class LeakingGeminiStub:
                 "audio_bytes_len": len(audio_bytes) if audio_bytes is not None else 0,
                 "audio_mime_type": audio_mime_type,
                 "tab_context": tab_context,
+                "personal_goal": personal_goal,
             }
         )
         if self._production_analysis_queue:

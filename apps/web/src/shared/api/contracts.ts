@@ -5,7 +5,8 @@
 
 export type DurationMinutes = 5 | 10 | 15 | 20 | 30;
 
-export const DURATION_OPTIONS: readonly DurationMinutes[] = [10, 15, 20, 30] as const;
+/** v2 (model p11): the duration is only an estimate and 5 min is available to everyone. */
+export const DURATION_OPTIONS: readonly DurationMinutes[] = [5, 10, 15, 20, 30] as const;
 
 export const TAB_DURATION_OPTIONS: readonly DurationMinutes[] = [5, 10, 15, 20, 30] as const;
 
@@ -28,7 +29,8 @@ export interface TabSessionAdaptationDTO {
   readonly single_category_focus?: string | null;
   readonly sentence_starters: readonly string[];
   readonly semantic_clusters: readonly TabSemanticClusterDTO[];
-  readonly allow_gentle_recast: boolean;
+  /** v2: low-energy days keep the hint first, only lighter (no direct answer). */
+  readonly gentle_hint_support: boolean;
   readonly hide_countdown_timer: boolean;
   readonly enable_mindfulness_anchor: boolean;
   readonly single_channel_recommended: boolean;
@@ -43,6 +45,16 @@ export interface TabSessionAdaptationDTO {
 }
 
 export type SessionMode = "interview_prep" | "daily_learning";
+
+/** v2 (model p11, p22): Free Session (no clock) or learner-defined Pressure Rehearsal. */
+export type SessionType = "free" | "pressure_rehearsal";
+
+export interface RehearsalSpec {
+  readonly context: string;
+  readonly role: string;
+  readonly interview_type?: string;
+  readonly working_language?: string;
+}
 
 export type InterviewTrack = "hr_interview" | "tech_interview";
 
@@ -60,7 +72,8 @@ export type SessionStatus =
   | "completed"
   | "abandoned";
 
-export type CefrBand = "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
+/** v2 (p7, p25): the scale starts at the absolute beginner (pre_A1). */
+export type CefrBand = "pre_A1" | "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
 
 export type CalibrationMode = "normal" | "downshift";
 
@@ -72,7 +85,7 @@ export type FsrsRating = 1 | 2 | 3 | 4;
 
 export type FeedbackState =
   | "detected"
-  | "prompted_attempt_1"
+  | "prompted"
   | "recast_shown"
   | "reformulation_verified"
   | "resolved";
@@ -127,6 +140,11 @@ export interface CreateSessionRequest {
   readonly custom_topic?: string | null;
   readonly selected_curated_topic_id?: string | null;
   readonly energy_mood_state?: EnergyMoodState | null;
+  readonly session_type?: SessionType;
+  readonly rehearsal_spec?: RehearsalSpec | null;
+  readonly explicit_intensity_choice?: boolean;
+  /** v2 (p12): more new content than today's default (after an absence, calm days). */
+  readonly explicit_more_new_units?: boolean;
 }
 
 export interface GamificationSnapshot {
@@ -138,6 +156,10 @@ export interface GamificationSnapshot {
   readonly completed_today: boolean;
   readonly last_active_local_date?: string | null;
   readonly streak_protected_by_grace?: boolean;
+  /** v2 (p6): days with any practice; never decreases. */
+  readonly total_practice_days?: number;
+  /** v2 (p6): true after the absence margin — show total days instead of the streak. */
+  readonly highlight_total_days?: boolean;
 }
 
 export interface FsrsReadinessSnapshot {
@@ -292,21 +314,34 @@ export interface SessionBootstrapResponse {
   readonly cognitive_profile?: CognitiveProfile;
   readonly energy_mood_state?: EnergyMoodState;
   readonly tab_adaptations?: TabSessionAdaptationDTO | null;
+  readonly session_type?: SessionType;
+  readonly rehearsal_spec?: RehearsalSpec | null;
+  /** v2 (p12): short warning when an explicit choice overrides an evidence default. */
+  readonly explicit_choice_warning?: string | null;
+  /** v2 (p5, p13): one short speaking invitation, or a reconnection message. */
+  readonly speech_nudge?: SpeechNudgeDTO | null;
+  /** v2 (p6): first session after an absence beyond the margin is consolidation only. */
+  readonly returning_after_absence?: boolean;
+  readonly welcome_back_message_pt?: string | null;
 }
 
 /**
- * 2-Step Corrective Feedback Contracts (Lyster & Saito + Swain).
+ * Hint-first Corrective Feedback Contracts (Lyster & Saito + Swain), v2 graduated hints.
  * Compile-time lock prevents `target_correction` from existing on Stage 1 payloads.
  */
 export interface Stage1PromptResponse {
   readonly stage: "stage_1_prompt";
   readonly error_node_id: string;
-  readonly feedback_state: "prompted_attempt_1";
+  readonly feedback_state: "prompted";
   readonly attempt_count: 1;
+  /** v2: current hint round (1..max_hint_rounds), each more explicit. */
+  readonly hint_round?: number;
+  readonly max_hint_rounds?: number;
   readonly original_span: string;
   readonly error_category: ErrorCategory;
   readonly hint_type: AllowedHintType;
   readonly hint_prompt: string;
+  readonly feedback_note?: string | null;
   readonly supportive_note_pt?: string | null;
   readonly word_bank_cues?: readonly string[];
   /** Compile-time lock: target_correction is strictly forbidden during Stage 1. */
@@ -328,6 +363,13 @@ export interface Stage2RecastResponse {
   readonly feedback_note?: string | null;
   readonly supportive_note_pt?: string | null;
   readonly word_bank_cues?: readonly string[];
+  /** v2 (p12): present when the learner explicitly asked to see the answer. */
+  readonly explicit_choice_warning?: string | null;
+}
+
+/** v2 (p12, p16): explicit request to see the answer; the warning must have been shown. */
+export interface ExplicitRevealRequest {
+  readonly acknowledged_warning: true;
 }
 
 export interface ReformulationVerifiedResponse {
@@ -507,6 +549,8 @@ export interface IngestionReportDTO {
   readonly online_self_repairs_counted: number;
   readonly episodic_summary_saved: boolean;
   readonly friction_event_recorded: boolean;
+  readonly pending_occurrences_saved?: number;
+  readonly pending_occurrences_promoted?: number;
   readonly discard_reasons: readonly string[];
 }
 
@@ -796,6 +840,8 @@ export interface MusicAttemptResponse {
   readonly xp_awarded: number;
   readonly fsrs_unit_id: string | null;
   readonly fsrs_skipped_reason: string | null;
+  /** v2 (p12): false when the learner chose "multiple choice only". */
+  readonly practice_invited?: boolean;
   readonly gamification: GamificationSnapshot;
 }
 
@@ -811,4 +857,85 @@ export interface MusicPracticeResponse {
   readonly xp_awarded: number;
   readonly fsrs_unit_id: string | null;
   readonly gamification: GamificationSnapshot;
+}
+
+
+/* -------------------------------------------------------------------------- */
+/* v2 Learner profile (pedagogy-engine §7.2-§7.4)                              */
+/* -------------------------------------------------------------------------- */
+
+export type GoalStatus = "active" | "achieved" | "changed";
+export type GoalCheckReason = "target_date_passed" | "inactivity" | "achievement_mention";
+
+export interface SpeechNudgeDTO {
+  readonly kind: "invite" | "reconnection";
+  readonly message_pt: string;
+  readonly task_pt?: string | null;
+}
+
+export interface PersonalGoal {
+  readonly goal_id: string;
+  readonly description: string;
+  readonly target_date: string | null;
+  readonly status: GoalStatus;
+  readonly created_at: string;
+  readonly closed_at: string | null;
+}
+
+export interface GoalCheckPrompt {
+  readonly reason: GoalCheckReason;
+  readonly message_pt: string;
+}
+
+export interface LevelChangeProposal {
+  readonly proposal_id: string;
+  readonly from_level: CefrBand;
+  readonly to_level: CefrBand;
+  readonly direction: "up" | "down";
+  readonly signal: number;
+  readonly evidence_count: number;
+  readonly status: "pending" | "accepted" | "declined";
+  readonly created_at: string;
+  readonly responded_at: string | null;
+}
+
+export interface LearnerPreferences {
+  readonly multiple_choice_only: boolean;
+  readonly adaptations_disabled: boolean;
+  readonly last_reminded_at?: string | null;
+}
+
+export interface LearnerProfileResponse {
+  readonly cefr_band: CefrBand | null;
+  readonly motivations: readonly string[];
+  readonly motivation_prompt_due: boolean;
+  readonly personal_goal: PersonalGoal | null;
+  readonly goal_history: readonly PersonalGoal[];
+  readonly goal_check: GoalCheckPrompt | null;
+  readonly level_change_proposal: LevelChangeProposal | null;
+  readonly preferences: LearnerPreferences;
+  readonly preference_reminder_pt: string | null;
+  readonly explicit_choice_warning: string | null;
+}
+
+export interface SetGoalRequest {
+  readonly description: string;
+  readonly target_date?: string | null;
+}
+
+export interface GoalCheckAnswerRequest {
+  readonly status: GoalStatus;
+  readonly new_target_date?: string | null;
+}
+
+export interface UpdateLearnerPreferencesRequest {
+  readonly multiple_choice_only?: boolean;
+  readonly adaptations_disabled?: boolean;
+}
+
+export interface SpeechNudgeAnswerResponse {
+  readonly accepted: boolean;
+  readonly consecutive_refusals: number;
+  readonly cooldown_until: string | null;
+  readonly message_pt: string;
 }

@@ -22,6 +22,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import { useOptionalAuth } from "@/features/auth/AuthContext";
+import { LearnerProfilePanel } from "@/features/learner-profile";
 import {
   MoodEnergyCheckIn,
   TabProfileToggle,
@@ -32,8 +33,6 @@ import {
   type ApiClientPort,
 } from "@/shared/api/client";
 import {
-  DURATION_OPTIONS,
-  TAB_DURATION_OPTIONS,
   type CognitiveProfile,
   type CreateSessionRequest,
   type CuratedTopicSuggestion,
@@ -148,6 +147,14 @@ export function QuickSetupView({
     "standard";
   const isTabSupport = cognitiveProfile === "tab_support";
 
+  // v2 (model p22): learner-defined Pressure Rehearsal (HR/tech tracks are only presets).
+  const [rehearsalEnabled, setRehearsalEnabled] = useState<boolean>(false);
+  const [rehearsalContext, setRehearsalContext] = useState<string>("");
+  const [rehearsalRole, setRehearsalRole] = useState<string>("");
+  // v2 (model p12): explicit choice to keep intensity on an agitated day (with warning).
+  const [explicitIntensityChoice, setExplicitIntensityChoice] = useState<boolean>(false);
+  // v2 (model p12): explicit choice for more new content than today's default.
+  const [explicitMoreNewUnits, setExplicitMoreNewUnits] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<{
     readonly kind: "validation" | "network" | "server";
@@ -215,6 +222,8 @@ export function QuickSetupView({
     [durationMinutes],
   );
 
+  const isRehearsal = sessionMode === "interview_prep" && rehearsalEnabled;
+
   const currentPayload = useMemo<CreateSessionRequest>(() => {
     const trimmedTopic = customTopic.trim();
     return {
@@ -226,11 +235,28 @@ export function QuickSetupView({
       selected_curated_topic_id:
         sessionTrack === "curated_topics" ? selectedCuratedTopicId : null,
       ...(isTabSupport ? { energy_mood_state: energyMoodState } : {}),
+      ...(isRehearsal
+        ? {
+            session_type: "pressure_rehearsal" as const,
+            rehearsal_spec: {
+              context: rehearsalContext.trim(),
+              role: rehearsalRole.trim(),
+              interview_type: sessionTrack === "tech_interview" ? "technical" : "hr",
+            },
+          }
+        : { session_type: "free" as const }),
+      ...(isTabSupport && explicitIntensityChoice ? { explicit_intensity_choice: true } : {}),
+      ...(explicitMoreNewUnits ? { explicit_more_new_units: true } : {}),
     };
   }, [
+    explicitMoreNewUnits,
     customTopic,
     durationMinutes,
     energyMoodState,
+    explicitIntensityChoice,
+    isRehearsal,
+    rehearsalContext,
+    rehearsalRole,
     isTabSupport,
     modality,
     selectedCuratedTopicId,
@@ -367,6 +393,9 @@ export function QuickSetupView({
 
   const activeCefrBand = dashboard?.cefr_band ?? auth?.user?.cefr_band ?? "B2";
   const streakDays = dashboard?.gamification.current_streak_days ?? 0;
+  // v2 (model p6): after the absence margin, highlight total practiced days (never decreases).
+  const totalPracticeDays = dashboard?.gamification.total_practice_days ?? 0;
+  const highlightTotalDays = dashboard?.gamification.highlight_total_days ?? false;
   const totalXp = dashboard?.gamification.total_xp ?? 0;
   const dailyXp = dashboard?.gamification.daily_xp_today;
   const dailyXpGoal = dashboard?.gamification.daily_goal_xp;
@@ -424,10 +453,16 @@ export function QuickSetupView({
               <Activity className="h-3.5 w-3.5 text-brand-cobalt" aria-hidden="true" />
               <span>Telemetria</span>
             </Link>
-            <StreakFlameBadge
-              streakDays={streakDays}
-              completedToday={completedToday}
-            />
+            {highlightTotalDays ? (
+              <Badge variant="emerald" data-testid="total-practice-days">
+                {totalPracticeDays} {totalPracticeDays === 1 ? "dia praticado" : "dias praticados"}
+              </Badge>
+            ) : (
+              <StreakFlameBadge
+                streakDays={streakDays}
+                completedToday={completedToday}
+              />
+            )}
             <XpCounterPill
               totalXp={totalXp}
               dailyXp={dailyXp}
@@ -566,6 +601,10 @@ export function QuickSetupView({
           </div>
         )}
 
+        <div className="mb-6">
+          <LearnerProfilePanel client={client} isTabSupport={isTabSupport} />
+        </div>
+
         <form onSubmit={handleStartSession} noValidate className="space-y-6">
           {isTabSupport && (
             <MoodEnergyCheckIn
@@ -574,6 +613,26 @@ export function QuickSetupView({
               guidanceMessagePt={dashboard?.tab_adaptations?.guidance_message_pt ?? null}
               disabled={isSubmitting}
             />
+          )}
+
+          {isTabSupport && energyMoodState === "accelerated" && (
+            <label
+              data-testid="explicit-intensity-choice"
+              className="flex items-start gap-2.5 rounded-2xl border-2 border-brand-amber/40 bg-brand-amber-soft/60 px-4 py-3 text-xs font-semibold text-ink-primary"
+            >
+              <input
+                type="checkbox"
+                className="mt-0.5"
+                checked={explicitIntensityChoice}
+                disabled={isSubmitting}
+                onChange={(evt) => setExplicitIntensityChoice(evt.target.checked)}
+              />
+              <span>
+                Hoje o padrão é um ritmo mais calmo, só consolidando. Se preferir, posso seguir
+                com mais intensidade — em dias agitados um ritmo calmo costuma ajudar, mas a
+                escolha é sua.
+              </span>
+            </label>
           )}
 
           {/* PASSO 1 — TEMPO DISPONÍVEL */}
@@ -585,11 +644,11 @@ export function QuickSetupView({
                     1
                   </span>
                   <h2 className="font-display text-lg font-extrabold text-ink-primary">
-                    Quanto tempo você tem hoje?
+                    Quanto tempo, mais ou menos?
                   </h2>
                 </div>
                 <Badge variant="neutral">
-                  Loop 20% / 60% / 20% · até {timeAllocation.warmup_item_cap} itens FSRS
+                  Só uma estimativa · sem cronômetro · pode parar quando quiser
                 </Badge>
               </div>
 
@@ -598,10 +657,10 @@ export function QuickSetupView({
                 aria-label="Selecione a duração da sessão"
                 className={cn(
                   "grid grid-cols-2 gap-3",
-                  isTabSupport ? "sm:grid-cols-5" : "sm:grid-cols-4",
+                  "sm:grid-cols-5",
                 )}
               >
-                {(isTabSupport ? TAB_DURATION_CARDS : DURATION_CARDS).map((card) => {
+                {TAB_DURATION_CARDS.map((card) => {
                   const isSelected = durationMinutes === card.minutes;
                   const cardAlloc = calculateTimeAllocation(card.minutes);
 
@@ -1159,6 +1218,66 @@ export function QuickSetupView({
             </div>
           )}
 
+          {sessionMode === "interview_prep" && (
+            <Card data-testid="pressure-rehearsal-card">
+              <CardContent className="space-y-3 p-5 sm:p-6">
+                <label className="flex items-start gap-2.5 text-sm font-bold text-ink-primary">
+                  <input
+                    type="checkbox"
+                    className="mt-1"
+                    data-testid="pressure-rehearsal-toggle"
+                    checked={rehearsalEnabled}
+                    disabled={isSubmitting}
+                    onChange={(evt) => setRehearsalEnabled(evt.target.checked)}
+                  />
+                  <span>
+                    Ensaio sob Pressão: simular uma entrevista que você definir
+                    <span className="mt-0.5 block text-xs font-medium text-ink-secondary">
+                      Sem correção durante o ensaio; as pistas vêm todas no final.
+                    </span>
+                  </span>
+                </label>
+                {rehearsalEnabled && (
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <input
+                      data-testid="rehearsal-context"
+                      value={rehearsalContext}
+                      disabled={isSubmitting}
+                      onChange={(evt) => setRehearsalContext(evt.target.value)}
+                      placeholder="Empresa ou contexto (ex.: banco, startup)"
+                      className="rounded-xl border-2 border-slate-200 bg-white p-2.5 text-sm focus:border-brand-cobalt focus:outline-none"
+                    />
+                    <input
+                      data-testid="rehearsal-role"
+                      value={rehearsalRole}
+                      disabled={isSubmitting}
+                      onChange={(evt) => setRehearsalRole(evt.target.value)}
+                      placeholder="Vaga (ex.: Backend Developer)"
+                      className="rounded-xl border-2 border-slate-200 bg-white p-2.5 text-sm focus:border-brand-cobalt focus:outline-none"
+                    />
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
+          <label
+            data-testid="explicit-more-new-units"
+            className="flex items-start gap-2.5 px-1 text-xs font-semibold text-ink-secondary"
+          >
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={explicitMoreNewUnits}
+              disabled={isSubmitting}
+              onChange={(evt) => setExplicitMoreNewUnits(evt.target.checked)}
+            />
+            <span>
+              Hoje quero mais conteúdo novo do que o recomendado (se o padrão de hoje for só
+              revisão, você verá um aviso curto).
+            </span>
+          </label>
+
           {/* Action Bar */}
           <div className="flex flex-col gap-4 rounded-2xl border-2 border-slate-200 bg-white p-5 shadow-card sm:flex-row sm:items-center sm:justify-between">
             <div className="space-y-1">
@@ -1166,11 +1285,7 @@ export function QuickSetupView({
                 <Badge variant="emerald">+{estimatedXp} XP de consistência</Badge>
                 <span className="text-xs font-bold text-ink-muted tabular-nums-strict">
                   {durationMinutes} min ·{" "}
-                  {(isTabSupport ? TAB_DURATION_OPTIONS : DURATION_OPTIONS).includes(
-                    durationMinutes,
-                  )
-                    ? "20/60/20"
-                    : ""}
+                  {isRehearsal ? "Ensaio sob Pressão" : "Sessão Livre · sem cronômetro"}
                 </span>
               </div>
               <p className="text-sm font-bold text-ink-primary">

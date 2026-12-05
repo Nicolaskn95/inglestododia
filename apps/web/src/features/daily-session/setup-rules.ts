@@ -1,6 +1,5 @@
 import {
   DURATION_OPTIONS,
-  TAB_DURATION_OPTIONS,
   type CreateSessionRequest,
   type DurationMinutes,
   type Modality,
@@ -76,18 +75,24 @@ export function validateSessionSetup(
   input: CreateSessionRequest,
   options?: { readonly allowMicroDuration?: boolean },
 ): SessionSetupValidationResult {
-  const allowMicroDuration = options?.allowMicroDuration ?? false;
-  const allowedDurations = allowMicroDuration
-    ? TAB_DURATION_OPTIONS
-    : DURATION_OPTIONS;
-
-  if (!allowedDurations.includes(input.duration_minutes)) {
+  // v2 (model p11): 5 minutes is available for every profile; the option is kept for
+  // backward compatibility of callers.
+  void options?.allowMicroDuration;
+  if (!DURATION_OPTIONS.includes(input.duration_minutes)) {
     return {
       valid: false,
-      error: allowMicroDuration
-        ? "Selecione uma duração válida: 5, 10, 15, 20 ou 30 minutos."
-        : "Selecione uma duração válida: 10, 15, 20 ou 30 minutos.",
+      error: "Selecione uma duração válida: 5, 10, 15, 20 ou 30 minutos.",
     };
+  }
+
+  if (input.session_type === "pressure_rehearsal") {
+    const spec = input.rehearsal_spec;
+    if (!spec || spec.context.trim().length < 2 || spec.role.trim().length < 2) {
+      return {
+        valid: false,
+        error: "Para o Ensaio sob Pressão, diga a empresa (ou contexto) e a vaga.",
+      };
+    }
   }
 
   if (input.modality !== "speaking" && input.modality !== "writing") {

@@ -195,7 +195,7 @@ def _append_tab_system_instruction(
     )
     focus_text = tab_context.single_category_focus or "single calm conversational focus"
     beginner_note = ""
-    if tab_context.cefr_band.strip().upper() in {"A1", "A2"}:
+    if tab_context.cefr_band.strip().upper() in {"PRE_A1", "A1", "A2"}:
         beginner_note = (
             f"- Learner level is {tab_context.cefr_band.strip().upper()} (beginner): use short, "
             "everyday 5-12 word questions (I, work, home, today, like), zero abstract idioms, "
@@ -293,6 +293,8 @@ class GeminiProductionAnalysis(BaseModel):
     interlocutor_followup: str
     detected_errors: list[GeminiDetectedErrorItem] = Field(default_factory=list)
     detected_chunks: list[GeminiDetectedChunkItem] = Field(default_factory=list)
+    # v2 (p24): True only when the learner explicitly says their personal goal was reached.
+    goal_achievement_mention: bool = False
 
 
 class GeminiPort(Protocol):
@@ -307,6 +309,7 @@ class GeminiPort(Protocol):
         hint_type: str,
         context_sentence: str = "",
         tab_context: TabPromptContext | None = None,
+        cefr_band: str = "B2",
     ) -> str:
         """Generate a Stage 1 non-leaking pedagogical prompt for self-repair."""
         ...
@@ -356,6 +359,7 @@ class GeminiPort(Protocol):
         audio_bytes: bytes | None = None,
         audio_mime_type: str | None = None,
         tab_context: TabPromptContext | None = None,
+        personal_goal: str | None = None,
     ) -> GeminiProductionAnalysis:
         """Analyze learner speaking audio or writing text into structured SLA diagnostics."""
         ...
@@ -535,9 +539,10 @@ class StubGeminiClient:
         hint_type: str,
         context_sentence: str = "",
         tab_context: TabPromptContext | None = None,
+        cefr_band: str = "B2",
     ) -> str:
         """Return a safe, leak-free pedagogical hint tailored to category and hint_type."""
-        _ = (original_span, target_correction, context_sentence)
+        _ = (original_span, target_correction, context_sentence, cefr_band)
         category_hints = _STUB_HINTS_BY_CATEGORY.get(
             error_category, _STUB_HINTS_BY_CATEGORY["verb_tense"]
         )
@@ -644,7 +649,7 @@ class StubGeminiClient:
                 else ""
             )
             normalized_cefr = cefr_band.strip().upper()
-            if normalized_cefr in {"A1", "A2"}:
+            if normalized_cefr in {"PRE_A1", "A1", "A2"}:
                 opening = (
                     f"Let's talk about '{topic_title}' in simple words. "
                     "Please tell me one short sentence about your day."
@@ -965,6 +970,7 @@ class StubGeminiClient:
         audio_bytes: bytes | None = None,
         audio_mime_type: str | None = None,
         tab_context: TabPromptContext | None = None,
+        personal_goal: str | None = None,
     ) -> GeminiProductionAnalysis:
         """Deterministically analyze learner text or offline audio into SLA diagnostics."""
         _ = (session_mode, cefr_band, watchlist_errors, audio_mime_type)
@@ -1023,6 +1029,11 @@ class StubGeminiClient:
                 )
             followup = self._build_track_followup(session_track, topic_title)
 
+        lowered = transcript.lower()
+        goal_achievement_mention = bool(personal_goal) and any(
+            marker in lowered
+            for marker in ("i got the job", "i passed", "i achieved my goal", "i did it")
+        )
         return GeminiProductionAnalysis(
             transcript=transcript,
             asr_confidence=asr_confidence,
@@ -1032,6 +1043,7 @@ class StubGeminiClient:
             interlocutor_followup=followup,
             detected_errors=detected_errors,
             detected_chunks=detected_chunks,
+            goal_achievement_mention=goal_achievement_mention,
         )
 
     async def synthesize_tts(
@@ -1747,13 +1759,29 @@ class GeminiInteractionsClient:
         hint_type: str,
         context_sentence: str = "",
         tab_context: TabPromptContext | None = None,
+        cefr_band: str = "B2",
     ) -> str:
         """Generate a Stage 1 non-leaking hint via Interactions API v1 structured output."""
+        normalized_cefr = cefr_band.strip().upper() or "B2"
+        plain_portuguese_allowed = normalized_cefr in {"PRE_A1", "A1", "A2"} or (
+            tab_context is not None and tab_context.enabled
+        )
+        # v2 (p28): beginners and TAB learners may get the hint in simple Portuguese; the
+        # hint still never translates nor reveals the target form.
+        language_rule = (
+            "Write the hint_prompt in simple, friendly Brazilian Portuguese (one short "
+            "sentence); quote the learner's own English words if useful, but never translate "
+            "or reveal the corrected English form."
+            if plain_portuguese_allowed
+            else "Write a concise English hint_prompt and never include Portuguese translation."
+        )
         system_instruction = _append_tab_system_instruction(
-            "You are an SLA corrective feedback tutor applying Lyster & Saito Stage 1 prompts. "
-            "Return ONLY valid JSON with a concise English hint_prompt. "
-            "STRICTLY FORBIDDEN: never include the corrected target words, never give an "
-            "explicit recast, and never include Portuguese translation.",
+            "You are an SLA corrective feedback tutor applying Lyster & Saito prompts. "
+            "Hints go from the most implicit (clarification_request) to the most explicit "
+            "(metalinguistic_clue); use exactly the hint_type requested. "
+            "Return ONLY valid JSON with hint_prompt. "
+            "STRICTLY FORBIDDEN: never include the corrected target words and never give an "
+            f"explicit recast. {language_rule}",
             tab_context,
         )
         prompt_input = (
@@ -1786,7 +1814,7 @@ class GeminiInteractionsClient:
     ) -> AttemptVerificationResult:
         """Verify whether the learner's attempt repaired or applied the target rule."""
         normalized_cefr = cefr_band.strip().upper() or "B2"
-        is_beginner_or_tab = normalized_cefr in {"A1", "A2"} or (
+        is_beginner_or_tab = normalized_cefr in {"PRE_A1", "A1", "A2"} or (
             tab_context is not None and tab_context.enabled
         )
         tolerance_note = (
@@ -1881,6 +1909,7 @@ class GeminiInteractionsClient:
         audio_bytes: bytes | None = None,
         audio_mime_type: str | None = None,
         tab_context: TabPromptContext | None = None,
+        personal_goal: str | None = None,
     ) -> GeminiProductionAnalysis:
         """Analyze learner audio or text production via Interactions API v1 structured output."""
         persona, _tts_style = _TRACK_PERSONAS.get(session_track, _TRACK_PERSONAS["curated_topics"])
@@ -1896,6 +1925,12 @@ class GeminiInteractionsClient:
             f"Target CEFR band: {cefr_band}\n"
             f"Diagnostic error watchlist (monitor quietly): {watchlist_errors}\n"
         )
+        if personal_goal:
+            prompt_text += (
+                f"Learner's personal goal: {personal_goal}\n"
+                "Set goal_achievement_mention to true only if the learner explicitly says this "
+                "goal has been reached; otherwise false. Never infer it.\n"
+            )
         if audio_bytes is not None:
             base64_audio = base64.b64encode(audio_bytes).decode("ascii")
             prompt_payload: str | list[dict[str, object]] = [
