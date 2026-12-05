@@ -53,8 +53,8 @@ describe("Frontend Pedagogy Guardrails — Time Allocation (20/60/20)", () => {
     },
   );
 
-  it("exposes exactly the four canonical session durations (10, 15, 20, 30)", () => {
-    expect(DURATION_OPTIONS).toEqual([10, 15, 20, 30]);
+  it("exposes the five session durations for every profile (v2: 5 min for all)", () => {
+    expect(DURATION_OPTIONS).toEqual([5, 10, 15, 20, 30]);
   });
 });
 
@@ -226,7 +226,7 @@ describe("Frontend Pedagogy Guardrails — Noticing & 2-Step Feedback Contracts"
     const stage1Payload: Stage1PromptResponse = {
       stage: "stage_1_prompt",
       error_node_id: "00000000-0000-4000-8000-000000000301",
-      feedback_state: "prompted_attempt_1",
+      feedback_state: "prompted",
       attempt_count: 1,
       original_span: "Yesterday I go",
       error_category: "verb_tense",

@@ -307,6 +307,7 @@ class GeminiPort(Protocol):
         hint_type: str,
         context_sentence: str = "",
         tab_context: TabPromptContext | None = None,
+        cefr_band: str = "B2",
     ) -> str:
         """Generate a Stage 1 non-leaking pedagogical prompt for self-repair."""
         ...
@@ -535,9 +536,10 @@ class StubGeminiClient:
         hint_type: str,
         context_sentence: str = "",
         tab_context: TabPromptContext | None = None,
+        cefr_band: str = "B2",
     ) -> str:
         """Return a safe, leak-free pedagogical hint tailored to category and hint_type."""
-        _ = (original_span, target_correction, context_sentence)
+        _ = (original_span, target_correction, context_sentence, cefr_band)
         category_hints = _STUB_HINTS_BY_CATEGORY.get(
             error_category, _STUB_HINTS_BY_CATEGORY["verb_tense"]
         )
@@ -1747,13 +1749,29 @@ class GeminiInteractionsClient:
         hint_type: str,
         context_sentence: str = "",
         tab_context: TabPromptContext | None = None,
+        cefr_band: str = "B2",
     ) -> str:
         """Generate a Stage 1 non-leaking hint via Interactions API v1 structured output."""
+        normalized_cefr = cefr_band.strip().upper() or "B2"
+        plain_portuguese_allowed = normalized_cefr in {"PRE_A1", "A1", "A2"} or (
+            tab_context is not None and tab_context.enabled
+        )
+        # v2 (p28): beginners and TAB learners may get the hint in simple Portuguese; the
+        # hint still never translates nor reveals the target form.
+        language_rule = (
+            "Write the hint_prompt in simple, friendly Brazilian Portuguese (one short "
+            "sentence); quote the learner's own English words if useful, but never translate "
+            "or reveal the corrected English form."
+            if plain_portuguese_allowed
+            else "Write a concise English hint_prompt and never include Portuguese translation."
+        )
         system_instruction = _append_tab_system_instruction(
-            "You are an SLA corrective feedback tutor applying Lyster & Saito Stage 1 prompts. "
-            "Return ONLY valid JSON with a concise English hint_prompt. "
-            "STRICTLY FORBIDDEN: never include the corrected target words, never give an "
-            "explicit recast, and never include Portuguese translation.",
+            "You are an SLA corrective feedback tutor applying Lyster & Saito prompts. "
+            "Hints go from the most implicit (clarification_request) to the most explicit "
+            "(metalinguistic_clue); use exactly the hint_type requested. "
+            "Return ONLY valid JSON with hint_prompt. "
+            "STRICTLY FORBIDDEN: never include the corrected target words and never give an "
+            f"explicit recast. {language_rule}",
             tab_context,
         )
         prompt_input = (

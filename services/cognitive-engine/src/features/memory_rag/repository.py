@@ -9,7 +9,7 @@ from collections import defaultdict
 from collections.abc import Mapping
 from datetime import UTC, datetime, timedelta
 from typing import Literal, Protocol
-from uuid import UUID
+from uuid import UUID, uuid4
 from zoneinfo import ZoneInfo
 
 from pymongo import ReturnDocument
@@ -27,6 +27,7 @@ from features.memory_rag.schemas import (
     EpisodicSummaryDocument,
     LearningUnitDocument,
     NoticingSpanRecord,
+    PendingOccurrenceRecord,
     SessionContextBundle,
     UnitType,
 )
@@ -49,6 +50,8 @@ _ALL_USER_COLLECTIONS: tuple[str, ...] = (
     "session_transcripts",
     "affective_friction_events",
     "noticing_spans",
+    "explicit_choices",
+    "pending_occurrences",
 )
 
 
@@ -391,6 +394,30 @@ class MemoryRAGRepositoryPort(Protocol):
         """Upsert exactly one EpisodicSummary per (user_id, session_id)."""
         ...
 
+    async def get_episodic_summary_for_date(
+        self,
+        *,
+        user_id: UUID,
+        local_date: str,
+    ) -> EpisodicSummaryDocument | None:
+        """Return the single daily EpisodicSummary for (user_id, local_date), if any."""
+        ...
+
+    async def save_pending_occurrence(
+        self,
+        record: PendingOccurrenceRecord,
+    ) -> PendingOccurrenceRecord:
+        """Persist an error occurrence kept above the cap (no FSRS card, no vector)."""
+        ...
+
+    async def list_pending_occurrences(self, user_id: UUID) -> list[PendingOccurrenceRecord]:
+        """List pending occurrences for user_id ordered by created_at."""
+        ...
+
+    async def delete_pending_occurrence(self, *, user_id: UUID, occurrence_id: UUID) -> None:
+        """Remove a pending occurrence once it was promoted or merged."""
+        ...
+
     async def list_recent_episodic_summaries(
         self,
         *,
@@ -428,6 +455,26 @@ class MemoryRAGRepositoryPort(Protocol):
         days: int = 7,
     ) -> int:
         """Count affective friction events in the trailing N days."""
+        ...
+
+    async def record_explicit_choice(
+        self,
+        *,
+        user_id: UUID,
+        kind: str,
+        created_at: datetime,
+        context: Mapping[str, object] | None = None,
+    ) -> dict[str, object]:
+        """Persist an explicit learner choice that overrides an evidence-based default (p12)."""
+        ...
+
+    async def list_explicit_choices(
+        self,
+        *,
+        user_id: UUID,
+        kind: str | None = None,
+    ) -> list[dict[str, object]]:
+        """List explicit choices recorded for user_id (optionally filtered by kind)."""
         ...
 
     async def save_noticing_span(self, span: NoticingSpanRecord) -> NoticingSpanRecord:
@@ -562,9 +609,11 @@ class InMemoryMemoryRAGRepository:
 
     def __init__(self) -> None:
         self._units: dict[tuple[UUID, UUID], LearningUnitDocument] = {}
-        self._summaries: dict[tuple[UUID, UUID], EpisodicSummaryDocument] = {}
+        self._summaries: dict[tuple[UUID, str], EpisodicSummaryDocument] = {}
+        self._pending_occurrences: dict[tuple[UUID, UUID], PendingOccurrenceRecord] = {}
         self._transcripts: dict[tuple[UUID, UUID], dict[str, object]] = {}
         self._friction_events: list[AffectiveFrictionEvent] = []
+        self._explicit_choices: list[dict[str, object]] = []
         self._noticing_spans: dict[tuple[UUID, UUID], NoticingSpanRecord] = {}
         self._review_logs: list[ReviewLogRecord] = []
         self._sessions: dict[tuple[UUID, UUID], dict[str, object]] = {}
@@ -811,11 +860,46 @@ class InMemoryMemoryRAGRepository:
     ) -> EpisodicSummaryDocument:
         """Upsert exactly one EpisodicSummary per (user_id, session_id)."""
         validated = validate_atomic_episodic_summary(summary)
+        key = validated.local_date or str(validated.session_id)
         async with self._lock:
-            self._summaries[(validated.user_id, validated.session_id)] = validated.model_copy(
+            self._summaries[(validated.user_id, key)] = validated.model_copy(deep=True)
+        return validated
+
+    async def get_episodic_summary_for_date(
+        self,
+        *,
+        user_id: UUID,
+        local_date: str,
+    ) -> EpisodicSummaryDocument | None:
+        """Return the daily summary keyed by (user_id, local_date)."""
+        found = self._summaries.get((user_id, local_date))
+        return found.model_copy(deep=True) if found is not None else None
+
+    async def save_pending_occurrence(
+        self,
+        record: PendingOccurrenceRecord,
+    ) -> PendingOccurrenceRecord:
+        """Store a pending occurrence in memory."""
+        async with self._lock:
+            self._pending_occurrences[(record.user_id, record.occurrence_id)] = record.model_copy(
                 deep=True
             )
-        return validated
+        return record
+
+    async def list_pending_occurrences(self, user_id: UUID) -> list[PendingOccurrenceRecord]:
+        """Return pending occurrences for user_id in creation order."""
+        items = [
+            rec.model_copy(deep=True)
+            for (uid, _oid), rec in self._pending_occurrences.items()
+            if uid == user_id
+        ]
+        items.sort(key=lambda rec: (rec.created_at, str(rec.occurrence_id)))
+        return items
+
+    async def delete_pending_occurrence(self, *, user_id: UUID, occurrence_id: UUID) -> None:
+        """Drop a pending occurrence."""
+        async with self._lock:
+            self._pending_occurrences.pop((user_id, occurrence_id), None)
 
     async def list_recent_episodic_summaries(
         self,
@@ -833,7 +917,7 @@ class InMemoryMemoryRAGRepository:
         )
         items = [
             summary.model_copy(deep=True)
-            for (uid, _sid), summary in self._summaries.items()
+            for (uid, _key), summary in self._summaries.items()
             if uid == user_id
             and not summary.is_archived
             and (cutoff is None or summary.created_at >= cutoff)
@@ -879,6 +963,38 @@ class InMemoryMemoryRAGRepository:
             for evt in self._friction_events
             if evt.user_id == user_id and evt.created_at >= cutoff
         )
+
+    async def record_explicit_choice(
+        self,
+        *,
+        user_id: UUID,
+        kind: str,
+        created_at: datetime,
+        context: Mapping[str, object] | None = None,
+    ) -> dict[str, object]:
+        """Append an explicit choice record."""
+        record: dict[str, object] = {
+            "choice_id": str(uuid4()),
+            "user_id": str(user_id),
+            "kind": kind,
+            "created_at": _ensure_utc(created_at),
+            "context": dict(context or {}),
+        }
+        self._explicit_choices.append(record)
+        return dict(record)
+
+    async def list_explicit_choices(
+        self,
+        *,
+        user_id: UUID,
+        kind: str | None = None,
+    ) -> list[dict[str, object]]:
+        """Return explicit choices for user_id in insertion order."""
+        return [
+            dict(rec)
+            for rec in self._explicit_choices
+            if rec["user_id"] == str(user_id) and (kind is None or rec["kind"] == kind)
+        ]
 
     async def save_noticing_span(self, span: NoticingSpanRecord) -> NoticingSpanRecord:
         """Persist a NoticingSpanRecord."""
@@ -1083,6 +1199,8 @@ class InMemoryMemoryRAGRepository:
                 "session_transcripts": len(self._transcripts),
                 "affective_friction_events": len(self._friction_events),
                 "noticing_spans": len(self._noticing_spans),
+                "explicit_choices": len(self._explicit_choices),
+                "pending_occurrences": len(self._pending_occurrences),
             }
             self._users.clear()
             self._cefr_assessments.clear()
@@ -1094,6 +1212,8 @@ class InMemoryMemoryRAGRepository:
             self._transcripts.clear()
             self._friction_events.clear()
             self._noticing_spans.clear()
+            self._explicit_choices.clear()
+            self._pending_occurrences.clear()
             return counts
 
 
@@ -1611,12 +1731,57 @@ class MongoVectorRAGRepository:
         """Upsert exactly one EpisodicSummary per (user_id, session_id)."""
         validated = validate_atomic_episodic_summary(summary)
         doc = validated.to_mongo_doc()
-        await self._db["episodic_summaries"].replace_one(
-            {"user_id": str(validated.user_id), "session_id": str(validated.session_id)},
-            doc,
-            upsert=True,
+        key_filter: dict[str, object] = (
+            {"user_id": str(validated.user_id), "local_date": validated.local_date}
+            if validated.local_date
+            else {"user_id": str(validated.user_id), "session_id": str(validated.session_id)}
         )
+        await self._db["episodic_summaries"].replace_one(key_filter, doc, upsert=True)
         return validated
+
+    async def get_episodic_summary_for_date(
+        self,
+        *,
+        user_id: UUID,
+        local_date: str,
+    ) -> EpisodicSummaryDocument | None:
+        """Fetch the daily summary for (user_id, local_date)."""
+        doc = await self._db["episodic_summaries"].find_one(
+            {"user_id": str(user_id), "local_date": local_date}
+        )
+        return EpisodicSummaryDocument.from_mongo_doc(doc) if doc is not None else None
+
+    async def save_pending_occurrence(
+        self,
+        record: PendingOccurrenceRecord,
+    ) -> PendingOccurrenceRecord:
+        """Persist a pending occurrence in pending_occurrences (no embedding field)."""
+        payload = record.model_dump(mode="python")
+        payload["occurrence_id"] = str(record.occurrence_id)
+        payload["user_id"] = str(record.user_id)
+        payload["candidate"] = record.candidate.model_dump(mode="json")
+        payload["_id"] = str(record.occurrence_id)
+        await self._db["pending_occurrences"].replace_one(
+            {"_id": str(record.occurrence_id)}, payload, upsert=True
+        )
+        return record
+
+    async def list_pending_occurrences(self, user_id: UUID) -> list[PendingOccurrenceRecord]:
+        """List pending occurrences for user_id ordered by created_at."""
+        cursor = (
+            self._db["pending_occurrences"].find({"user_id": str(user_id)}).sort("created_at", 1)
+        )
+        records: list[PendingOccurrenceRecord] = []
+        async for doc in cursor:
+            cleaned = {k: v for k, v in doc.items() if k != "_id"}
+            records.append(PendingOccurrenceRecord.model_validate(cleaned))
+        return records
+
+    async def delete_pending_occurrence(self, *, user_id: UUID, occurrence_id: UUID) -> None:
+        """Delete a promoted/merged pending occurrence."""
+        await self._db["pending_occurrences"].delete_one(
+            {"_id": str(occurrence_id), "user_id": str(user_id)}
+        )
 
     async def list_recent_episodic_summaries(
         self,
@@ -1687,6 +1852,40 @@ class MongoVectorRAGRepository:
                 {"user_id": str(user_id), "created_at": {"$gte": cutoff}}
             )
         )
+
+    async def record_explicit_choice(
+        self,
+        *,
+        user_id: UUID,
+        kind: str,
+        created_at: datetime,
+        context: Mapping[str, object] | None = None,
+    ) -> dict[str, object]:
+        """Persist an explicit learner choice in explicit_choices."""
+        choice_id = str(uuid4())
+        record: dict[str, object] = {
+            "_id": choice_id,
+            "choice_id": choice_id,
+            "user_id": str(user_id),
+            "kind": kind,
+            "created_at": _ensure_utc(created_at),
+            "context": dict(context or {}),
+        }
+        await self._db["explicit_choices"].insert_one(record)
+        return {k: v for k, v in record.items() if k != "_id"}
+
+    async def list_explicit_choices(
+        self,
+        *,
+        user_id: UUID,
+        kind: str | None = None,
+    ) -> list[dict[str, object]]:
+        """List explicit choices for user_id ordered by created_at."""
+        query: dict[str, object] = {"user_id": str(user_id)}
+        if kind is not None:
+            query["kind"] = kind
+        cursor = self._db["explicit_choices"].find(query).sort("created_at", 1)
+        return [{k: v for k, v in doc.items() if k != "_id"} async for doc in cursor]
 
     async def save_noticing_span(self, span: NoticingSpanRecord) -> NoticingSpanRecord:
         """Persist a NoticingSpanRecord for 120s confirmation validation."""

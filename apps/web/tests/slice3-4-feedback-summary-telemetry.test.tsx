@@ -35,7 +35,7 @@ const USER_ID = "00000000-0000-4000-8000-000000000001";
 const STAGE_1_NODE: Stage1PromptResponse = {
   stage: "stage_1_prompt",
   error_node_id: ERROR_NODE_ID,
-  feedback_state: "prompted_attempt_1",
+  feedback_state: "prompted",
   attempt_count: 1,
   original_span: "Yesterday I go to the meeting",
   error_category: "verb_tense",
@@ -222,6 +222,8 @@ function createMockApiClient(overrides?: Partial<ApiClientPort>): ApiClientPort 
     }),
     submitFeedbackAttempt: vi.fn(),
     submitFeedbackAudioAttempt: vi.fn(),
+    requestExplicitReveal: vi.fn(),
+    finishRehearsal: vi.fn(),
     completeSession: vi.fn().mockResolvedValue(SAMPLE_SUMMARY),
     fetchSessionSummary: vi.fn().mockResolvedValue(SAMPLE_SUMMARY),
     fetchTelemetryOverview: vi.fn(),

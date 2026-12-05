@@ -2,7 +2,9 @@
 
 Registro canônico versionado (obrigatório conforme `CLAUDE.md` §7.3). Qualquer alteração em parâmetros do `py-fsrs`, modelos Gemini ou *system instructions* pedagógicas deve atualizar este arquivo na mesma mudança.
 
-> **Alinhamento com o Modelo Conceitual de Domínio (2026-12-05).** As regras de negócio vêm de `.socrates/model/deliverable/`, de `docs/PRD.md` e de `docs/pedagogy-engine.md` (§7). Trechos marcados **[v2 — modelo]** descrevem o comportamento-alvo e **ainda não estão implementados**: o código atual segue a `v1.0`. Os valores da tabela §1 são *padrões sugeridos* configuráveis.
+> **Alinhamento com o Modelo Conceitual de Domínio (2026-12-05).** As regras de negócio vêm de `.socrates/model/deliverable/`, de `docs/PRD.md` e de `docs/pedagogy-engine.md` (§7). Trechos marcados **[v2 — modelo]** descrevem o comportamento do modelo; a maior parte já está implementada (veja o status abaixo). Os valores da tabela §1 são *padrões sugeridos* configuráveis.
+
+> **Status de implementação (2026-12-05, branch `feat/v2-domain-model`).** Implementado no código: pistas graduais (`prompted` + `hint_round`, `max_hint_rounds`), revelação a pedido (`/explicit-reveal`) com `explicit_choices`, fim do *Recast* gentil, ciclo pendente retomado na sessão seguinte, reabertura de `target_reached`, fim do piso/abandono, `EpisodicSummary` diário, ocorrências pendentes, `ActiveChunk` só com frase própria (inclusive Música), `session_type` (`free`/`pressure_rehearsal` + `/rehearsal/finish`), 5 min para todos, estado do dia uma vez por dia, trava TAB sobrescrevível com aviso, `streak_grace_days` para todos e `total_practice_days`, pistas em português simples para A1/A2 e TAB. **Ainda pendente:** incentivo gradual à fala (§7.2), motivações/objetivo pessoal/proposta de mudança de nível (§7.3), nível `pre_A1`, escolhas `more_new_units`/`multiple_choice_only`/`disable_adaptations` e retorno mais leve após ausência longa.
 
 ---
 

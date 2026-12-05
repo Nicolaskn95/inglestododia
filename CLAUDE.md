@@ -93,6 +93,6 @@ inglestododia/
   - Componentes de UI com baixa carga cognitiva: sem excesso de menus, foco total na tarefa ativa da sessão.
 
 ## 7. Fluxo de Trabalho para o Agente (Claude)
-1. Antes de escrever código para uma nova funcionalidade, leia `docs/PRD.md`, o Modelo Conceitual de Domínio em `.socrates/model/deliverable/` e as ADRs relevantes em `docs/adr/`. Trechos marcados **[v2 — modelo]** em `docs/pedagogy-engine.md` e `docs/prompts-spec.md` são comportamento-alvo ainda não implementado.
+1. Antes de escrever código para uma nova funcionalidade, leia `docs/PRD.md`, o Modelo Conceitual de Domínio em `.socrates/model/deliverable/` e as ADRs relevantes em `docs/adr/`. Trechos marcados **[v2 — modelo]** em `docs/pedagogy-engine.md` e `docs/prompts-spec.md` seguem o modelo; o status do que já está implementado e do que falta fica no topo de `docs/pedagogy-engine.md`.
 2. Implemente uma fatia vertical completa por vez (Schema/Migration -> Lógica de Domínio -> Endpoint FastAPI -> Testes -> UI Next.js).
 3. Nunca altere parâmetros do algoritmo FSRS ou prompts pedagógicos sem atualizar `docs/prompts-spec.md`.

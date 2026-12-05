@@ -59,7 +59,7 @@ const SAMPLE_NOTICING_BATCH: NoticingAnnotationBatch = {
 const SAMPLE_STAGE1_ERROR: Stage1PromptResponse = {
   stage: "stage_1_prompt",
   error_node_id: SAMPLE_ERROR_ID,
-  feedback_state: "prompted_attempt_1",
+  feedback_state: "prompted",
   attempt_count: 1,
   original_span: "Yesterday I go to the deployment review",
   error_category: "verb_tense",
@@ -123,6 +123,8 @@ function createMockApiClient(overrides?: Partial<ApiClientPort>): ApiClientPort 
     }),
     submitFeedbackAttempt: vi.fn(),
     submitFeedbackAudioAttempt: vi.fn(),
+    requestExplicitReveal: vi.fn(),
+    finishRehearsal: vi.fn(),
     completeSession: vi.fn(),
     fetchSessionSummary: vi.fn(),
     fetchTelemetryOverview: vi.fn(),

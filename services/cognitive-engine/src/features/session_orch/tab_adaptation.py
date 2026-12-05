@@ -483,7 +483,7 @@ class TabSessionAdaptationDTO(BaseModel):
     single_category_focus: str | None = None
     sentence_starters: list[str] = Field(default_factory=list)
     semantic_clusters: list[TabSemanticClusterDTO] = Field(default_factory=list)
-    allow_gentle_recast: bool = False
+    gentle_hint_support: bool = False
     hide_countdown_timer: bool = True
     enable_mindfulness_anchor: bool = True
     single_channel_recommended: bool = False
@@ -688,15 +688,19 @@ def build_tab_feedback_scaffolds(
     energy_mood_state: EnergyMoodState,
     cefr_band: str = "B2",
 ) -> tuple[bool, str, list[str]]:
-    """Return (allow_gentle_recast, supportive_note_pt, word_bank_cues) for TAB feedback."""
-    allow_gentle_recast = energy_mood_state == "low_energy"
+    """Return (gentle_support, supportive_note_pt, word_bank_cues) for TAB feedback.
+
+    v2 (p16): low-energy days keep the hint first; `gentle_support` only makes it lighter
+    (most explicit hint first, with supportive note and word bank). It never reveals the answer.
+    """
+    gentle_support = energy_mood_state == "low_energy"
     cues = build_word_bank_cues(error_category, cefr_band=cefr_band)
     note_pt = build_tab_feedback_note_pt(
         energy_mood_state=energy_mood_state,
         cefr_band=cefr_band,
-        stage="stage_2_recast" if allow_gentle_recast else "stage_1_prompt",
+        stage="stage_1_prompt",
     )
-    return allow_gentle_recast, note_pt, cues
+    return gentle_support, note_pt, cues
 
 
 def _build_guidance_message_pt(
@@ -717,7 +721,7 @@ def _build_guidance_message_pt(
     if energy_mood_state == "low_energy":
         return (
             "Modo acolhedor ativo: recomendamos um canal por vez, sem contagem regressiva, "
-            "com metas reduzidas e apoio direto quando travar."
+            "com metas reduzidas e pistas com mais apoio quando travar."
         )
     return (
         "Foco único ativo: blocos claros sem cronômetro regressivo, com agrupamentos "
@@ -734,14 +738,21 @@ def build_tab_session_adaptation(
     cefr_band: str = "B2",
     consolidated_items: Sequence[ContextPoolItem] = (),
     target_items: Sequence[ContextPoolItem] = (),
+    explicit_intensity_choice: bool = False,
 ) -> tuple[TabSessionAdaptationDTO, list[ContextPoolItem]]:
-    """Build complete TabSessionAdaptationDTO and return (dto, blocked_target_items)."""
+    """Build complete TabSessionAdaptationDTO and return (dto, blocked_target_items).
+
+    v2 (p12): the anti-hypomania pacing guard is a default, not a lock. With
+    `explicit_intensity_choice` the guard is suspended for this session (the caller
+    records the choice and returns a warning).
+    """
     normalized_cefr = cefr_band.strip().upper() or "B2"
-    show_l1_gloss = normalized_cefr in {"A1", "A2"}
-    pacing_guard_active = (
+    show_l1_gloss = normalized_cefr in {"PRE_A1", "A1", "A2"}
+    default_guard = (
         energy_mood_state == "accelerated" or sessions_today >= TAB_PACING_GUARD_SESSIONS_THRESHOLD
     )
-    allow_gentle_recast = energy_mood_state == "low_energy"
+    pacing_guard_active = default_guard and not explicit_intensity_choice
+    gentle_hint_support = energy_mood_state == "low_energy"
     single_channel_recommended = energy_mood_state == "low_energy"
     max_new_units_today = 0 if pacing_guard_active else TAB_MAX_NEW_UNITS_PER_DAY
     total_seconds = duration_minutes * 60
@@ -779,7 +790,7 @@ def build_tab_session_adaptation(
         single_category_focus=single_category_focus,
         sentence_starters=sentence_starters,
         semantic_clusters=semantic_clusters,
-        allow_gentle_recast=allow_gentle_recast,
+        gentle_hint_support=gentle_hint_support,
         hide_countdown_timer=True,
         enable_mindfulness_anchor=True,
         single_channel_recommended=single_channel_recommended,

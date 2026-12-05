@@ -40,6 +40,9 @@ class Settings(BaseSettings):
     seed_nicolas_password: str = ""
     seed_flavia_password: str = ""
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:3000"])
+    # Model-derived pedagogical defaults (configurable; see docs/prompts-spec.md §1).
+    max_hint_rounds: int = Field(default=2, ge=1, le=3)
+    streak_grace_days: int = Field(default=3, ge=0, le=14)
 
     @field_validator("gemini_thinking_level")
     @classmethod

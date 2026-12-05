@@ -1,4 +1,4 @@
-"""FastAPI routes for the 2-step corrective feedback loop."""
+"""FastAPI routes for the hint-first corrective feedback loop."""
 
 from __future__ import annotations
 
@@ -14,8 +14,10 @@ from core.gemini_client import GeminiPort, TabPromptContext
 from features.auth.dependencies import require_onboarded_user
 from features.auth.schemas import UserDocument
 from features.feedback_loop.schemas import (
+    ExplicitRevealRequest,
     FeedbackTurnResponse,
     Stage1PromptResponse,
+    Stage2RecastResponse,
     SubmitAttemptRequest,
 )
 from features.feedback_loop.state_machine import FeedbackStateMachine
@@ -35,7 +37,7 @@ async def dispatch_stage1_prompt_endpoint(
     current_user: UserDocument = Depends(require_onboarded_user),
     state_machine: FeedbackStateMachine = Depends(get_feedback_state_machine),
 ) -> Stage1PromptResponse:
-    """Transition detected -> prompted_attempt_1 without exposing target_correction."""
+    """Transition detected -> prompted (hint round 1) without exposing target_correction."""
     tab_context = (
         TabPromptContext(enabled=True) if current_user.cognitive_profile == "tab_support" else None
     )
@@ -43,6 +45,25 @@ async def dispatch_stage1_prompt_endpoint(
         user_id=current_user.user_id,
         error_node_id=error_node_id,
         tab_context=tab_context,
+    )
+
+
+@router.post(
+    "/{error_node_id}/explicit-reveal",
+    response_model=Stage2RecastResponse,
+    summary="Show the corrected form at the learner's explicit request, with a warning",
+)
+async def explicit_reveal_endpoint(
+    error_node_id: UUID,
+    payload: ExplicitRevealRequest,
+    current_user: UserDocument = Depends(require_onboarded_user),
+    state_machine: FeedbackStateMachine = Depends(get_feedback_state_machine),
+) -> Stage2RecastResponse:
+    """Respect an explicit reveal request (p12); the learner must have seen the warning."""
+    _ = payload
+    return await state_machine.explicit_reveal(
+        user_id=current_user.user_id,
+        error_node_id=error_node_id,
     )
 
 

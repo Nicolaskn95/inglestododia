@@ -311,6 +311,24 @@ export function SessionShell({
         return;
       }
       if (
+        nextBlock === "feedback" &&
+        activeBlock !== "feedback" &&
+        session.session_type === "pressure_rehearsal"
+      ) {
+        // v2 (p22): no correction during the rehearsal; hint cycles start when it ends.
+        void client
+          .finishRehearsal(session.session_id)
+          .then((finished) => {
+            const nodes = finished.pending_error_nodes ?? [];
+            setPendingErrorNodes((prev) => mergePendingErrorNodes(prev, nodes));
+          })
+          .catch(() => {
+            setCompleteError(
+              "Não foi possível abrir as correções do ensaio agora. Tente de novo em instantes.",
+            );
+          });
+      }
+      if (
         activeBlock === "warmup" &&
         nextBlock === "production" &&
         completedWarmupIds.length > 0
@@ -324,7 +342,7 @@ export function SessionShell({
         completedProductionTurnsCount > 0
       ) {
         setMicroCelebration(
-          "Bloco 2 (Produção Ativa) concluído! Vamos fechar o ciclo corretivo em 2 etapas.",
+          "Bloco 2 (Produção Ativa) concluído! Agora as pistas: você tenta corrigir primeiro.",
         );
       } else if (nextBlock !== activeBlock) {
         setMicroCelebration(null);
@@ -334,6 +352,7 @@ export function SessionShell({
       setIsTimerPaused(false);
     },
     [
+      client,
       activeBlock,
       completedProductionTurnsCount,
       completedWarmupIds.length,
@@ -717,9 +736,11 @@ export function SessionShell({
             activeBlockProgressPct={activeBlockProgressPct}
             remainingSeconds={remainingSeconds}
             isTimerPaused={isTimerPaused}
-            calmProgressMode={Boolean(
-              isTabEnabled && tabAdaptation?.hide_countdown_timer,
-            )}
+            calmProgressMode={
+              // v2 (p11): no Free Session shows a countdown; only the rehearsal may.
+              session.session_type !== "pressure_rehearsal" ||
+              Boolean(isTabEnabled && tabAdaptation?.hide_countdown_timer)
+            }
             onToggleTimer={() => setIsTimerPaused((prev) => !prev)}
             onExit={handleExit}
           />
@@ -727,6 +748,16 @@ export function SessionShell({
       </header>
 
       <main className="mx-auto max-w-3xl space-y-6 px-4 pt-6 sm:px-6 sm:pt-8">
+        {session.explicit_choice_warning && diagnosticSummary === null && (
+          <div
+            role="note"
+            data-testid="explicit-choice-warning"
+            className="flex items-start gap-2 rounded-2xl border-2 border-brand-amber/40 bg-brand-amber-soft px-4 py-3 text-xs font-semibold text-ink-primary"
+          >
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-brand-amber" aria-hidden="true" />
+            <span>{session.explicit_choice_warning}</span>
+          </div>
+        )}
         {diagnosticSummary !== null ? (
           <DailyDiagnosticSummary
             summary={diagnosticSummary}
@@ -1378,10 +1409,10 @@ export function SessionShell({
                   </Badge>
                 </div>
                 <CardTitle className="mt-2 text-xl">
-                  Ciclo de Autocorreção em 2 Etapas
+                  Pista antes da resposta
                 </CardTitle>
                 <CardDescription>
-                  A correção direta é bloqueada na 1ª tentativa pelo backend para maximizar consolidação neural.
+                  Você tenta corrigir primeiro, com pistas cada vez mais claras. A resposta aparece se as pistas não bastarem ou se você pedir.
                 </CardDescription>
               </CardHeader>
 
@@ -1392,10 +1423,10 @@ export function SessionShell({
                       className="h-4 w-4 text-brand-amber"
                       aria-hidden="true"
                     />
-                    <span>Etapa 1 — Prompt de Autocorreção</span>
+                    <span>Pistas graduais</span>
                   </div>
                   <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
-                    Você recebe apenas uma pista metalinguística, pedido de esclarecimento ou elicitação — a resposta pronta nunca é revelada na tentativa 1.
+                    Primeiro um pedido de esclarecimento, depois uma pista mais direta. Se preferir, pode pedir para ver a resposta (com um aviso).
                   </p>
                 </div>
 
@@ -1405,10 +1436,10 @@ export function SessionShell({
                       className="h-4 w-4 text-brand-cobalt"
                       aria-hidden="true"
                     />
-                    <span>Etapa 2 — Recast + Frase Original</span>
+                    <span>Forma natural + frase sua</span>
                   </div>
                   <p className="mt-1.5 text-xs leading-relaxed text-ink-secondary">
-                    Só se a tentativa 1 falhar o sistema exibe a forma natural + explicação de 1 frase e exige uma nova frase original inédita para fechar o ciclo.
+                    Depois da forma natural, o ciclo fecha com uma frase nova e sua. Se não der hoje, tudo bem: o ciclo volta na próxima sessão.
                   </p>
                 </div>
               </CardContent>
@@ -1437,14 +1468,14 @@ export function SessionShell({
                 <p className="font-display text-sm font-extrabold text-ink-primary">
                   {allFeedbackVerified
                     ? "Tudo verificado! Pronto para gerar seu Diagnóstico Diário."
-                    : `Verifique ${remainingFeedbackCount} ${
+                    : `${remainingFeedbackCount} ${
                         remainingFeedbackCount === 1
-                          ? "pista pendente"
-                          : "pistas pendentes"
-                      } para liberar o fechamento completo.`}
+                          ? "pista em aberto"
+                          : "pistas em aberto"
+                      }. Pode encerrar quando quiser: elas voltam na próxima sessão.`}
                 </p>
                 <p className="text-xs font-medium text-ink-muted">
-                  Ao concluir, o sistema executa ingestão atômica anti-poluição e calcula seu plano FSRS de amanhã.
+                  Sair antes não é abandono: tudo o que você praticou hoje conta.
                 </p>
               </div>
 
@@ -1457,7 +1488,7 @@ export function SessionShell({
                   onClick={() => void handleCompleteSession(true)}
                   leftIcon={<Flag className="h-4 w-4" aria-hidden="true" />}
                 >
-                  Encerrar mais cedo
+                  Encerrar por hoje
                 </TactileButton>
 
                 <TactileButton

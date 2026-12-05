@@ -198,7 +198,7 @@ async def test_warmup_submit_error_returns_stage1_prompt_without_target_correcti
     feedback_turn = body["feedback_turn"]
     assert feedback_turn is not None
     assert feedback_turn["stage"] == "stage_1_prompt"
-    assert feedback_turn["feedback_state"] == "prompted_attempt_1"
+    assert feedback_turn["feedback_state"] == "prompted"
     assert feedback_turn["attempt_count"] == 1
     assert "target_correction" not in feedback_turn
     assert "contrastive_explanation" not in feedback_turn

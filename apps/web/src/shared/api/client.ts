@@ -10,6 +10,7 @@ import type {
   CompleteSessionRequest,
   CreateSessionRequest,
   DailyDiagnosticSummaryResponse,
+  ExplicitRevealRequest,
   FeedbackTurnResponse,
   HomeDashboardResponse,
   LoginRequest,
@@ -30,6 +31,7 @@ import type {
   ProductionTurnTextRequest,
   SessionBootstrapResponse,
   SkipCefrOnboardingRequest,
+  Stage2RecastResponse,
   SubmitFeedbackAttemptRequest,
   TelemetryOverviewResponse,
   TtsSynthesizeRequest,
@@ -155,6 +157,16 @@ export interface ApiClientPort {
     formData: FormData,
     options?: Pick<ApiRequestOptions, "signal">,
   ): Promise<FeedbackTurnResponse>;
+  /** v2 (p12, p16): show the answer at the learner's explicit request (after the warning). */
+  requestExplicitReveal(
+    errorNodeId: string,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<Stage2RecastResponse>;
+  /** v2 (p22): end a Pressure Rehearsal and start its post-rehearsal hint cycles. */
+  finishRehearsal(
+    sessionId: string,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<SessionBootstrapResponse>;
   completeSession(
     sessionId: string,
     req?: CompleteSessionRequest,
@@ -610,6 +622,26 @@ export function createApiClient(config?: ApiClientConfig): ApiClientPort {
           method: "POST",
           body: formData,
         },
+        { ...config, signal: options?.signal },
+      );
+    },
+    requestExplicitReveal(errorNodeId, options) {
+      const encodedErrorId = encodeURIComponent(errorNodeId);
+      const body: ExplicitRevealRequest = { acknowledged_warning: true };
+      return requestJson<Stage2RecastResponse>(
+        `/api/v1/feedback/${encodedErrorId}/explicit-reveal`,
+        {
+          method: "POST",
+          body: JSON.stringify(body),
+        },
+        { ...config, signal: options?.signal },
+      );
+    },
+    finishRehearsal(sessionId, options) {
+      const encodedSessionId = encodeURIComponent(sessionId);
+      return requestJson<SessionBootstrapResponse>(
+        `/api/v1/sessions/${encodedSessionId}/rehearsal/finish`,
+        { method: "POST" },
         { ...config, signal: options?.signal },
       );
     },
