@@ -144,6 +144,8 @@ function createMockApiClient(overrides?: Partial<ApiClientPort>): ApiClientPort 
     activateSessionNoticing: vi.fn(),
     submitFeedbackAttempt: vi.fn(),
     submitFeedbackAudioAttempt: vi.fn(),
+    requestExplicitReveal: vi.fn(),
+    finishRehearsal: vi.fn(),
     completeSession: vi.fn(),
     fetchSessionSummary: vi.fn(),
     fetchTelemetryOverview: vi.fn(),

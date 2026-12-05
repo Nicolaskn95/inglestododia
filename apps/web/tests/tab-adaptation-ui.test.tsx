@@ -108,7 +108,7 @@ const SAMPLE_TAB_ADAPTATION: TabSessionAdaptationDTO = {
       items: ["first", "then", "because"],
     },
   ],
-  allow_gentle_recast: true,
+  gentle_hint_support: true,
   hide_countdown_timer: true,
   enable_mindfulness_anchor: true,
   single_channel_recommended: true,
@@ -236,6 +236,8 @@ function createMockApiClient(overrides?: Partial<ApiClientPort>): ApiClientPort 
     }),
     submitFeedbackAttempt: vi.fn(),
     submitFeedbackAudioAttempt: vi.fn(),
+    requestExplicitReveal: vi.fn(),
+    finishRehearsal: vi.fn(),
     completeSession: vi.fn(),
     fetchSessionSummary: vi.fn(),
     fetchTelemetryOverview: vi.fn(),
@@ -244,8 +246,8 @@ function createMockApiClient(overrides?: Partial<ApiClientPort>): ApiClientPort 
 }
 
 describe("TAB Contracts, HTTP Client & Setup Rules", () => {
-  it("preserves DURATION_OPTIONS=[10,15,20,30], exposes TAB_DURATION_OPTIONS=[5,10,15,20,30], and supports 5 min in setup-rules", () => {
-    expect(DURATION_OPTIONS).toEqual([10, 15, 20, 30]);
+  it("v2: offers 5 min to every profile in DURATION_OPTIONS and setup-rules", () => {
+    expect(DURATION_OPTIONS).toEqual([5, 10, 15, 20, 30]);
     expect(TAB_DURATION_OPTIONS).toEqual([5, 10, 15, 20, 30]);
 
     const alloc5 = calculateTimeAllocation(5);
@@ -268,7 +270,7 @@ describe("TAB Contracts, HTTP Client & Setup Rules", () => {
       session_track: "curated_topics" as const,
       modality: "writing" as const,
     };
-    expect(validateSessionSetup(microPayload).valid).toBe(false);
+    expect(validateSessionSetup(microPayload).valid).toBe(true);
     expect(validateSessionSetup(microPayload, { allowMicroDuration: true })).toEqual({
       valid: true,
     });
@@ -403,7 +405,7 @@ describe("Post-CEFR TAB Onboarding Choice", () => {
 });
 
 describe("QuickSetupView — Standard vs TAB Support Mode", () => {
-  it("keeps standard profile uncluttered without MoodEnergyCheckIn or 5 min card, and toggles cleanly to TAB support", async () => {
+  it("keeps standard profile uncluttered without MoodEnergyCheckIn (5 min card for all), and toggles cleanly to TAB support", async () => {
     const updatePreferences = vi.fn().mockResolvedValue(USER_TAB);
     const apiClient = createMockApiClient({ updatePreferences });
 
@@ -413,7 +415,7 @@ describe("QuickSetupView — Standard vs TAB Support Mode", () => {
 
     expect(screen.getByTestId("tab-profile-toggle")).toHaveTextContent("Fluxo Padrão");
     expect(screen.queryByTestId("mood-energy-checkin")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("duration-option-5")).not.toBeInTheDocument();
+    expect(screen.getByTestId("duration-option-5")).toBeInTheDocument();
     expect(screen.queryByTestId("tab-streak-grace-banner")).not.toBeInTheDocument();
     expect(screen.queryByTestId("tab-pacing-guard-banner")).not.toBeInTheDocument();
 
@@ -552,7 +554,7 @@ describe("SessionShell, WritingEditorSurface, SpeakingStudio & FeedbackDrawer �
     const stage1WithTab: Stage1PromptResponse = {
       stage: "stage_1_prompt",
       error_node_id: "err-tab-1",
-      feedback_state: "prompted_attempt_1",
+      feedback_state: "prompted",
       attempt_count: 1,
       original_span: "Yesterday I organize my desk",
       error_category: "verb_tense",

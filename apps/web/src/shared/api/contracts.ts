@@ -5,7 +5,8 @@
 
 export type DurationMinutes = 5 | 10 | 15 | 20 | 30;
 
-export const DURATION_OPTIONS: readonly DurationMinutes[] = [10, 15, 20, 30] as const;
+/** v2 (model p11): the duration is only an estimate and 5 min is available to everyone. */
+export const DURATION_OPTIONS: readonly DurationMinutes[] = [5, 10, 15, 20, 30] as const;
 
 export const TAB_DURATION_OPTIONS: readonly DurationMinutes[] = [5, 10, 15, 20, 30] as const;
 
@@ -28,7 +29,8 @@ export interface TabSessionAdaptationDTO {
   readonly single_category_focus?: string | null;
   readonly sentence_starters: readonly string[];
   readonly semantic_clusters: readonly TabSemanticClusterDTO[];
-  readonly allow_gentle_recast: boolean;
+  /** v2: low-energy days keep the hint first, only lighter (no direct answer). */
+  readonly gentle_hint_support: boolean;
   readonly hide_countdown_timer: boolean;
   readonly enable_mindfulness_anchor: boolean;
   readonly single_channel_recommended: boolean;
@@ -43,6 +45,16 @@ export interface TabSessionAdaptationDTO {
 }
 
 export type SessionMode = "interview_prep" | "daily_learning";
+
+/** v2 (model p11, p22): Free Session (no clock) or learner-defined Pressure Rehearsal. */
+export type SessionType = "free" | "pressure_rehearsal";
+
+export interface RehearsalSpec {
+  readonly context: string;
+  readonly role: string;
+  readonly interview_type?: string;
+  readonly working_language?: string;
+}
 
 export type InterviewTrack = "hr_interview" | "tech_interview";
 
@@ -72,7 +84,7 @@ export type FsrsRating = 1 | 2 | 3 | 4;
 
 export type FeedbackState =
   | "detected"
-  | "prompted_attempt_1"
+  | "prompted"
   | "recast_shown"
   | "reformulation_verified"
   | "resolved";
@@ -127,6 +139,9 @@ export interface CreateSessionRequest {
   readonly custom_topic?: string | null;
   readonly selected_curated_topic_id?: string | null;
   readonly energy_mood_state?: EnergyMoodState | null;
+  readonly session_type?: SessionType;
+  readonly rehearsal_spec?: RehearsalSpec | null;
+  readonly explicit_intensity_choice?: boolean;
 }
 
 export interface GamificationSnapshot {
@@ -138,6 +153,10 @@ export interface GamificationSnapshot {
   readonly completed_today: boolean;
   readonly last_active_local_date?: string | null;
   readonly streak_protected_by_grace?: boolean;
+  /** v2 (p6): days with any practice; never decreases. */
+  readonly total_practice_days?: number;
+  /** v2 (p6): true after the absence margin — show total days instead of the streak. */
+  readonly highlight_total_days?: boolean;
 }
 
 export interface FsrsReadinessSnapshot {
@@ -292,21 +311,29 @@ export interface SessionBootstrapResponse {
   readonly cognitive_profile?: CognitiveProfile;
   readonly energy_mood_state?: EnergyMoodState;
   readonly tab_adaptations?: TabSessionAdaptationDTO | null;
+  readonly session_type?: SessionType;
+  readonly rehearsal_spec?: RehearsalSpec | null;
+  /** v2 (p12): short warning when an explicit choice overrides an evidence default. */
+  readonly explicit_choice_warning?: string | null;
 }
 
 /**
- * 2-Step Corrective Feedback Contracts (Lyster & Saito + Swain).
+ * Hint-first Corrective Feedback Contracts (Lyster & Saito + Swain), v2 graduated hints.
  * Compile-time lock prevents `target_correction` from existing on Stage 1 payloads.
  */
 export interface Stage1PromptResponse {
   readonly stage: "stage_1_prompt";
   readonly error_node_id: string;
-  readonly feedback_state: "prompted_attempt_1";
+  readonly feedback_state: "prompted";
   readonly attempt_count: 1;
+  /** v2: current hint round (1..max_hint_rounds), each more explicit. */
+  readonly hint_round?: number;
+  readonly max_hint_rounds?: number;
   readonly original_span: string;
   readonly error_category: ErrorCategory;
   readonly hint_type: AllowedHintType;
   readonly hint_prompt: string;
+  readonly feedback_note?: string | null;
   readonly supportive_note_pt?: string | null;
   readonly word_bank_cues?: readonly string[];
   /** Compile-time lock: target_correction is strictly forbidden during Stage 1. */
@@ -328,6 +355,13 @@ export interface Stage2RecastResponse {
   readonly feedback_note?: string | null;
   readonly supportive_note_pt?: string | null;
   readonly word_bank_cues?: readonly string[];
+  /** v2 (p12): present when the learner explicitly asked to see the answer. */
+  readonly explicit_choice_warning?: string | null;
+}
+
+/** v2 (p12, p16): explicit request to see the answer; the warning must have been shown. */
+export interface ExplicitRevealRequest {
+  readonly acknowledged_warning: true;
 }
 
 export interface ReformulationVerifiedResponse {
@@ -507,6 +541,8 @@ export interface IngestionReportDTO {
   readonly online_self_repairs_counted: number;
   readonly episodic_summary_saved: boolean;
   readonly friction_event_recorded: boolean;
+  readonly pending_occurrences_saved?: number;
+  readonly pending_occurrences_promoted?: number;
   readonly discard_reasons: readonly string[];
 }
 

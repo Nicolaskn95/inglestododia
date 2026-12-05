@@ -244,6 +244,7 @@ class FeedbackStateMachine:
                 hint_type=hint_type.value,
                 context_sentence=context_sentence,
                 tab_context=tab_context,
+                cefr_band=unit.cefr_band,
             )
         else:
             raw_hint = await self._gemini_client.generate_stage1_hint(
@@ -252,6 +253,7 @@ class FeedbackStateMachine:
                 error_category=unit.error_category.value,
                 hint_type=hint_type.value,
                 context_sentence=context_sentence,
+                cefr_band=unit.cefr_band,
             )
         safe_hint, was_intercepted = sanitize_hint_prompt_with_audit(
             hint_prompt=raw_hint,
