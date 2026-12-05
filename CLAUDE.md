@@ -16,11 +16,32 @@ Sistema pessoal de aquisição de segunda língua (inglês — conversação e e
 3. **Contratos Tipados de Ponta a Ponta:** Toda comunicação com a Gemini API deve usar **Structured Outputs** (`response_format` com JSON Schema derivado de Pydantic) garantindo JSON válido e previsível.
 
 ## 4. Guardrails Pedagógicos (Regras Invioláveis de Negócio)
-O código implementado deve respeitar rigorosamente estes mecanismos científicos:
-- **Proibição de Correção Direta na 1ª Tentativa (Lyster & Saito — Corrective Feedback):** Quando o usuário cometer um erro na fala ou escrita, o sistema **NUNCA** deve entregar a frase corrigida de imediato. Na primeira detecção, deve retornar apenas um *Prompt* (pista metalinguística ou pergunta de esclarecimento) para forçar a autocorreção. A forma corrigida (*Recast*) só é exibida se a segunda tentativa falhar.
-- **Ciclo Obrigatório de *Noticing the Gap* (Swain & Schmidt):** Uma unidade de aprendizado marcada como `error` não pode transitar para `resolved` apenas por visualização. O usuário precisa reescrever ou falar novamente a estrutura corrigida em uma frase original válida.
-- **RAG Atômico (Anti-Poluição Vetorial):** Nunca indexe transcrições brutas de conversas inteiras no índice `$vectorSearch` do MongoDB. O pipeline de ingestão deve extrair e embeddar apenas **Unidades de Aprendizado Atômicas** (`ErrorNode`, `ActiveChunk` e `EpisodicSummary`).
-- **Calibragem `i+1` (Krashen):** Toda geração de tópico de conversação ou texto de apoio deve consultar o RAG para manter 85%–90% de vocabulário já consolidado e injetar 10%–15% de estruturas alvo vencidas no FSRS.
+O código implementado deve respeitar rigorosamente estes mecanismos científicos. Eles derivam do **Modelo Conceitual de Domínio** aceito em 2026-12-05 (`.socrates/model/deliverable/`); os identificadores `(pN)` citam a proposição de origem. Se este arquivo, o PRD ou as specs divergirem do modelo, vale o modelo.
+
+- **Pista antes da resposta, sempre (Lyster & Saito — Corrective Feedback) (p16):**
+  - Quando o usuário comete um erro na fala ou na escrita, o sistema **NUNCA** entrega a forma corrigida de imediato.
+  - Primeiro vêm pistas (metalinguística, pedido de esclarecimento ou elicitação), da mais implícita à mais explícita, em um número configurável de rodadas.
+  - A forma corrigida (*Recast*) só aparece se a autocorreção falhar na última rodada, ou se o aprendiz **pedir explicitamente**. Nesse caso o pedido é respeitado, com aviso.
+  - Isso vale **também** para o perfil TAB em dia de pouca energia: lá a pista é mais leve e com mais apoio, mas continua vindo primeiro.
+- **Ciclo Obrigatório de *Noticing the Gap* (Swain & Schmidt) (p16, p17):**
+  - Uma unidade marcada como `error` nunca é resolvida por visualização, clique em "entendi" ou cópia.
+  - O ciclo da sessão só fecha com uma **frase nova e original** do usuário aplicando a estrutura. Isso leva o Erro apenas a **"em consolidação"**.
+  - **`resolved` exige consolidação espaçada:** revisões em dias diferentes, com memória estável e pelo menos um uso espontâneo correto em produção livre.
+  - Se o usuário não consegue criar a frase, o ciclo fica pendente, sem punição, e volta na próxima sessão.
+- **RAG Atômico (Anti-Poluição Vetorial) (p20, p28):**
+  - Nunca indexe transcrições brutas de conversas inteiras no índice `$vectorSearch` do MongoDB.
+  - Indexe apenas **Unidades de Aprendizado Atômicas** (`ErrorNode`, `ActiveChunk`) e o **resumo diário** (`EpisodicSummary`, um por dia, consolidando todas as sessões do dia).
+  - Só ver ou ouvir não cria nem fortalece unidade. `ActiveChunk` exige uma frase própria do usuário.
+- **Calibragem `i+1` (Krashen) (p21):**
+  - Toda geração de tópico de conversação ou de texto de apoio consulta o RAG.
+  - A ampla maioria do conteúdo deve ser vocabulário já consolidado (*padrão sugerido:* 85%–90%), mais uma pequena fatia configurável de estruturas-alvo vencidas no FSRS (*padrão sugerido:* 10%–15%), ajustada ao nível do usuário, do iniciante absoluto ao fluente.
+- **Escolha explícita prevalece, com aviso (p12):**
+  - Os padrões baseados em evidência (inclusive as adaptações TAB) são **padrões, não bloqueios**.
+  - Quando o usuário escolhe explicitamente algo que a evidência desaconselha para ele, o sistema respeita a escolha e mostra um aviso curto. Exemplos: ver a resposta direto, mais novidade, Ensaio sob Pressão num dia agitado.
+- **Constância sem punição (p6, p11):**
+  - Sair antes do tempo estimado não é abandono, e o que foi praticado conta.
+  - A sequência de dias tolera uma margem configurável de ausência. Passada a margem, o destaque é o total de dias praticados, que nunca diminui.
+  - A Sessão Livre não tem relógio.
 
 ## 5. Estrutura de Diretórios
 ```text
@@ -72,6 +93,6 @@ inglestododia/
   - Componentes de UI com baixa carga cognitiva: sem excesso de menus, foco total na tarefa ativa da sessão.
 
 ## 7. Fluxo de Trabalho para o Agente (Claude)
-1. Antes de escrever código para uma nova funcionalidade, leia `docs/PRD.md` e as ADRs relevantes em `docs/adr/`.
+1. Antes de escrever código para uma nova funcionalidade, leia `docs/PRD.md`, o Modelo Conceitual de Domínio em `.socrates/model/deliverable/` e as ADRs relevantes em `docs/adr/`. Trechos marcados **[v2 — modelo]** em `docs/pedagogy-engine.md` e `docs/prompts-spec.md` são comportamento-alvo ainda não implementado.
 2. Implemente uma fatia vertical completa por vez (Schema/Migration -> Lógica de Domínio -> Endpoint FastAPI -> Testes -> UI Next.js).
 3. Nunca altere parâmetros do algoritmo FSRS ou prompts pedagógicos sem atualizar `docs/prompts-spec.md`.

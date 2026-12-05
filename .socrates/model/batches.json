@@ -1,0 +1,141 @@
+{
+  "batches": [
+    {
+      "id": "b1",
+      "conflict_ids": [
+        "c1"
+      ],
+      "status": "probed"
+    },
+    {
+      "id": "b2",
+      "conflict_ids": [
+        "c2",
+        "c3"
+      ],
+      "status": "probed"
+    },
+    {
+      "id": "b3",
+      "conflict_ids": [
+        "c4",
+        "c5"
+      ],
+      "status": "probed"
+    },
+    {
+      "id": "b4",
+      "conflict_ids": [
+        "c6",
+        "c7"
+      ],
+      "status": "probed"
+    },
+    {
+      "id": "b5",
+      "conflict_ids": [
+        "c8",
+        "c9"
+      ],
+      "status": "probed"
+    },
+    {
+      "id": "b6",
+      "conflict_ids": [
+        "c10",
+        "c11"
+      ],
+      "status": "probed"
+    },
+    {
+      "id": "b7",
+      "conflict_ids": [
+        "c12",
+        "c13"
+      ],
+      "status": "probed"
+    },
+    {
+      "id": "b8",
+      "conflict_ids": [
+        "c14",
+        "c15"
+      ],
+      "status": "probed"
+    },
+    {
+      "id": "b9",
+      "conflict_ids": [
+        "c16",
+        "c17"
+      ],
+      "status": "probed"
+    },
+    {
+      "id": "b10",
+      "conflict_ids": [
+        "c18"
+      ],
+      "status": "probed"
+    },
+    {
+      "id": "b11",
+      "conflict_ids": [
+        "c19"
+      ],
+      "status": "probed"
+    },
+    {
+      "id": "b12",
+      "conflict_ids": [
+        "c20"
+      ],
+      "status": "probed"
+    },
+    {
+      "id": "b13",
+      "conflict_ids": [
+        "c21"
+      ],
+      "status": "probed"
+    },
+    {
+      "id": "b14",
+      "conflict_ids": [
+        "c22",
+        "c23"
+      ],
+      "status": "probed"
+    },
+    {
+      "id": "b15",
+      "conflict_ids": [
+        "c24",
+        "c25"
+      ],
+      "status": "probed"
+    },
+    {
+      "id": "b16",
+      "conflict_ids": [
+        "c26",
+        "c27"
+      ],
+      "status": "probed"
+    },
+    {
+      "id": "b17",
+      "conflict_ids": [
+        "c29"
+      ],
+      "status": "probed"
+    },
+    {
+      "id": "b18",
+      "conflict_ids": [
+        "c30"
+      ],
+      "status": "probed"
+    }
+  ]
+}

@@ -1,0 +1,324 @@
+{
+  "assertions": [
+    {
+      "proposition_id": "p1",
+      "scenario_id": "s1",
+      "survives": true
+    },
+    {
+      "proposition_id": "p1",
+      "scenario_id": "s2",
+      "survives": false
+    },
+    {
+      "proposition_id": "p2",
+      "scenario_id": "s3",
+      "survives": false
+    },
+    {
+      "proposition_id": "p2",
+      "scenario_id": "s4",
+      "survives": false
+    },
+    {
+      "proposition_id": "p3",
+      "scenario_id": "s5",
+      "survives": false
+    },
+    {
+      "proposition_id": "p3",
+      "scenario_id": "s6",
+      "survives": false
+    },
+    {
+      "proposition_id": "p4",
+      "scenario_id": "s7",
+      "survives": false
+    },
+    {
+      "proposition_id": "p4",
+      "scenario_id": "s8",
+      "survives": false
+    },
+    {
+      "proposition_id": "p5",
+      "scenario_id": "s9",
+      "survives": false
+    },
+    {
+      "proposition_id": "p5",
+      "scenario_id": "s10",
+      "survives": false
+    },
+    {
+      "proposition_id": "p6",
+      "scenario_id": "s11",
+      "survives": false
+    },
+    {
+      "proposition_id": "p6",
+      "scenario_id": "s12",
+      "survives": false
+    },
+    {
+      "proposition_id": "p7",
+      "scenario_id": "s13",
+      "survives": true
+    },
+    {
+      "proposition_id": "p7",
+      "scenario_id": "s14",
+      "survives": true
+    },
+    {
+      "proposition_id": "p8",
+      "scenario_id": "s15",
+      "survives": false
+    },
+    {
+      "proposition_id": "p8",
+      "scenario_id": "s16",
+      "survives": false
+    },
+    {
+      "proposition_id": "p9",
+      "scenario_id": "s17",
+      "survives": false
+    },
+    {
+      "proposition_id": "p9",
+      "scenario_id": "s18",
+      "survives": false
+    },
+    {
+      "proposition_id": "p10",
+      "scenario_id": "s19",
+      "survives": false
+    },
+    {
+      "proposition_id": "p10",
+      "scenario_id": "s20",
+      "survives": false
+    },
+    {
+      "proposition_id": "p10",
+      "scenario_id": "s21",
+      "survives": false
+    },
+    {
+      "proposition_id": "p10",
+      "scenario_id": "s22",
+      "survives": true
+    },
+    {
+      "proposition_id": "p11",
+      "scenario_id": "s23",
+      "survives": false
+    },
+    {
+      "proposition_id": "p11",
+      "scenario_id": "s24",
+      "survives": true
+    },
+    {
+      "proposition_id": "p12",
+      "scenario_id": "s25",
+      "survives": true
+    },
+    {
+      "proposition_id": "p12",
+      "scenario_id": "s26",
+      "survives": true
+    },
+    {
+      "proposition_id": "p13",
+      "scenario_id": "s27",
+      "survives": true
+    },
+    {
+      "proposition_id": "p13",
+      "scenario_id": "s28",
+      "survives": true
+    },
+    {
+      "proposition_id": "p14",
+      "scenario_id": "s29",
+      "survives": false
+    },
+    {
+      "proposition_id": "p14",
+      "scenario_id": "s30",
+      "survives": false
+    },
+    {
+      "proposition_id": "p15",
+      "scenario_id": "s31",
+      "survives": false
+    },
+    {
+      "proposition_id": "p15",
+      "scenario_id": "s32",
+      "survives": false
+    },
+    {
+      "proposition_id": "p16",
+      "scenario_id": "s33",
+      "survives": false
+    },
+    {
+      "proposition_id": "p16",
+      "scenario_id": "s34",
+      "survives": false
+    },
+    {
+      "proposition_id": "p17",
+      "scenario_id": "s35",
+      "survives": true
+    },
+    {
+      "proposition_id": "p17",
+      "scenario_id": "s36",
+      "survives": true
+    },
+    {
+      "proposition_id": "p18",
+      "scenario_id": "s37",
+      "survives": true
+    },
+    {
+      "proposition_id": "p18",
+      "scenario_id": "s38",
+      "survives": true
+    },
+    {
+      "proposition_id": "p19",
+      "scenario_id": "s39",
+      "survives": true
+    },
+    {
+      "proposition_id": "p19",
+      "scenario_id": "s40",
+      "survives": true
+    },
+    {
+      "proposition_id": "p20",
+      "scenario_id": "s41",
+      "survives": true
+    },
+    {
+      "proposition_id": "p20",
+      "scenario_id": "s42",
+      "survives": true
+    },
+    {
+      "proposition_id": "p21",
+      "scenario_id": "s43",
+      "survives": true
+    },
+    {
+      "proposition_id": "p21",
+      "scenario_id": "s44",
+      "survives": true
+    },
+    {
+      "proposition_id": "p22",
+      "scenario_id": "s45",
+      "survives": true
+    },
+    {
+      "proposition_id": "p22",
+      "scenario_id": "s46",
+      "survives": true
+    },
+    {
+      "proposition_id": "p23",
+      "scenario_id": "s47",
+      "survives": true
+    },
+    {
+      "proposition_id": "p23",
+      "scenario_id": "s48",
+      "survives": true
+    },
+    {
+      "proposition_id": "p24",
+      "scenario_id": "s49",
+      "survives": true
+    },
+    {
+      "proposition_id": "p24",
+      "scenario_id": "s50",
+      "survives": true
+    },
+    {
+      "proposition_id": "p14",
+      "scenario_id": "s53",
+      "survives": false
+    },
+    {
+      "proposition_id": "p14",
+      "scenario_id": "s54",
+      "survives": true
+    },
+    {
+      "proposition_id": "p25",
+      "scenario_id": "s55",
+      "survives": true
+    },
+    {
+      "proposition_id": "p25",
+      "scenario_id": "s56",
+      "survives": true
+    },
+    {
+      "proposition_id": "p25",
+      "scenario_id": "s57",
+      "survives": false
+    },
+    {
+      "proposition_id": "p25",
+      "scenario_id": "s58",
+      "survives": true
+    },
+    {
+      "proposition_id": "p26",
+      "scenario_id": "s59",
+      "survives": true
+    },
+    {
+      "proposition_id": "p26",
+      "scenario_id": "s60",
+      "survives": true
+    },
+    {
+      "proposition_id": "p27",
+      "scenario_id": "s61",
+      "survives": true
+    },
+    {
+      "proposition_id": "p27",
+      "scenario_id": "s62",
+      "survives": true
+    },
+    {
+      "proposition_id": "p28",
+      "scenario_id": "s63",
+      "survives": true
+    },
+    {
+      "proposition_id": "p28",
+      "scenario_id": "s64",
+      "survives": true
+    },
+    {
+      "proposition_id": "p29",
+      "scenario_id": "s65",
+      "survives": true
+    },
+    {
+      "proposition_id": "p29",
+      "scenario_id": "s66",
+      "survives": true
+    }
+  ]
+}

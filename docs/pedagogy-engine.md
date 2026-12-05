@@ -8,6 +8,24 @@ Este documento define os contratos de engenharia, máquinas de estados, fórmula
 - `memory_rag/` — Seções 3 e 4 (Busca híbrida `i+1`, anotação de *Noticing* e ingestão atômica)
 - `session_orch/` — Orquestração dos Blocos 1–3 e aplicação de contratos entre slices
 
+> **Alinhamento com o Modelo Conceitual de Domínio (2026-12-05).** As regras de negócio vêm de `.socrates/model/deliverable/` e de `docs/PRD.md`. Os identificadores `(pN)` citam a proposição do modelo correspondente. Trechos marcados **[v2 — modelo]** mudam o contrato para seguir o modelo e **ainda não estão implementados** no código atual, que segue a v1. Quando v1 e v2 divergirem, vale a v2. Os valores numéricos são *padrões sugeridos* configuráveis; o modelo só exige que o parâmetro exista e seja ajustável.
+>
+> **Vocabulário (modelo → contrato):**
+>
+> | Modelo | Contrato técnico |
+> | :--- | :--- |
+> | Erro | `ErrorNode` |
+> | Ocorrência | `occurrence_count` / `context_examples` |
+> | Categoria | `error_category` |
+> | Expressão | `ActiveChunk` |
+> | Resumo do Dia | `EpisodicSummary` |
+> | Fase "Em consolidação" | `reformulation_verified` |
+> | Fase "Superado" | `resolved` |
+> | Fase "Fora da revisão" | `target_reached == True` |
+> | Sessão Livre | `session_type = "free"` |
+> | Ensaio sob Pressão | `session_type = "pressure_rehearsal"` |
+> | Aviso de escolha explícita | `explicit_choice_warning` |
+
 ---
 
 ## 1. Máquina de Estados do Feedback Corretivo (Lyster & Saito + Swain)
@@ -37,6 +55,15 @@ stateDiagram-v2
     reformulation_verified --> detected : Recidiva em sessao futura (attempt_count = 0)
     resolved --> detected : Lapso em producao futura (demotion para declarative)
 ```
+
+**[v2 — modelo] Ajustes ao ciclo (p16, p17, p18):**
+- **Pistas graduais.** O estado `prompted_attempt_1` passa a `prompted` e ganha o campo `hint_round` (`1..max_hint_rounds`).
+  - `max_hint_rounds` é configurável (*padrão sugerido:* `2`).
+  - Cada rodada usa um `hint_type` mais explícito que a anterior: `clarification_request` → `elicitation` → `metalinguistic_clue`.
+  - A transição para `recast_shown` só acontece quando a tentativa da última rodada falha.
+- **Ciclo pendente sem punição.** Se a sessão termina com o Erro em `prompted` ou `recast_shown` (sem frase original), o estado é **preservado**: não reinicia, não aplica rating e não registra atrito. O ciclo é retomado na próxima sessão, antes de qualquer novidade.
+- **Resposta por escolha explícita.** Novo evento `explicit_reveal_request`, que leva de `prompted` para `recast_shown` em qualquer perfil. A resposta é `Stage2RecastResponse` + `explicit_choice_warning`. O rating segue `Again`, como em qualquer `recast_shown`. É a **única** via de `target_correction` antes da última rodada de pista.
+- **Saída da revisão também reabre.** Uma recidiva em unidade com `target_reached == True` também volta a `detected` e reentra na fila.
 
 ### 1.2 Tabela de Transições Permitidas e Invariantes de Guarda
 
@@ -139,7 +166,14 @@ FeedbackTurnResponse = Annotated[
 ```
 
 2. **Autoridade de Estado no Banco com Operação Atômica (`find_one_and_update`):**
-   `attempt_count` é lido e atualizado exclusivamente no servidor na coleção `learning_units` usando `find_one_and_update` atômico com filtro de pré-condição (`{"_id": error_node_id, "user_id": user_id, "feedback_state": expected_state, "attempt_count": expected_attempt_count}`), bloqueando condições de corrida (*double-submit*) sem expor `target_correction`. Qualquer campo `attempt_count` ou `reveal=true` enviado pelo cliente é ignorado/rejeitado (`extra="forbid"`). Não existe endpoint `GET/POST .../reveal`.
+   `attempt_count` é lido e atualizado exclusivamente no servidor na coleção `learning_units` usando `find_one_and_update` atômico com filtro de pré-condição (`{"_id": error_node_id, "user_id": user_id, "feedback_state": expected_state, "attempt_count": expected_attempt_count}`), bloqueando condições de corrida (*double-submit*) sem expor `target_correction`. Qualquer campo `attempt_count` ou `reveal=true` enviado pelo cliente é ignorado/rejeitado (`extra="forbid"`).
+
+   **[v2 — modelo] Revelação a pedido (p12, p16).**
+   - **Endpoint:** existe um único endpoint de revelação, `POST /api/v1/feedback/{id}/explicit-reveal`.
+   - **Corpo da requisição:** `{"acknowledged_warning": true}`.
+   - **Quem chama:** só é chamado por ação explícita do aprendiz, depois de ele ver o aviso.
+   - **Rastro:** a chamada fica registrada em `explicit_choices` (`kind="reveal_answer"`).
+   - **Proteção das outras camadas:** a regra continua valendo — `target_correction` não aparece em nenhuma outra resposta enquanto o ciclo estiver em `prompted`.
 3. **Filtro Determinístico Anti-Vazamento no `hint_prompt` (`HintLeakGuard`):**
    Antes de retornar `Stage1PromptResponse`, o backend executa `assert_hint_does_not_leak(hint_prompt, original_span, target_correction)`:
    - Extrai o *diff* corretivo $\Delta_{\text{target}} = \text{tokens}(\text{target\_correction}) \setminus \text{tokens}(\text{original\_span})$ (normalizado em lowercase, lematizado/sem pontuação) e a substring completa `target_correction`.
@@ -279,12 +313,16 @@ O contexto de cada sessão de produção (Bloco 2) é montado com **20 unidades 
 | Modo Operacional | Condição de Disparo (`affective_friction`) | Slots Consolidados (`i`) | Slots Alvo `ErrorNode` (`+1`, `R < 0.90`) | Proporção Exata |
 | :--- | :--- | :---: | :---: | :---: |
 | **Padrão (`normal`)** | `friction_events_7d == 0` AND `last_session_error_rate <= 0.20` | **17** | **3** | **85% / 15%** |
-| **Filtro Afetivo Elevado (`downshift`)** | `friction_events_7d >= 1` (abandono/rejeição) OR `last_session_error_rate > 0.20` (> 1 erro a cada 5 palavras) | **18** | **2** | **90% / 10%** |
+| **Filtro Afetivo Elevado (`downshift`)** | `friction_events_7d >= 1` (rejeição explícita de convite ou de tarefa) OR `last_session_error_rate > 0.20` (> 1 erro a cada 5 palavras) | **18** | **2** | **90% / 10%** |
+
+**[v2 — modelo] Sair cedo não conta (p11, p21).** Encerrar uma sessão antes do tempo estimado **não** é evento de atrito e **não** dispara `downshift`. Só rejeições explícitas contam.
+
+**[v2 — modelo] Alvos ligados ao objetivo (p21).** O ranqueamento dos alvos `+1` considera também a relevância para o `personal_goal` ativo do aprendiz, quando existir. Sem objetivo, vale só o nível e o tema.
 
 **Separação de Contextos na Gemini API:**
 - **Prompt de Geração de Cenário (Bloco 2):** Recebe estritamente o conjunto `i+1` (17+3 ou 18+2) + até `2` `EpisodicSummary` recentes (`is_archived = FALSE`) apenas para continuidade temática e não-repetição de cenário.
 - **Prompt do Avaliador Multimodal (Bloco 3):** Recebe separadamente a **Watchlist Diagnóstica** com até `5` `ErrorNode`s ativos de menor `retrievability < 0.90` (`PRD.md` RF-02), sem injetá-los no texto gerado para o usuário (evita ultrapassar o teto de `15%` no input).
-- **Fallback de Cold Start (`consolidated_count < 17`):** Completa os slots restantes do pool `i` usando o perfil lexical base `user.cefr_band` (ex.: `B1`/`B2`), mantendo o limite superior absoluto de `target_slots <= 3` (`<= 15%`).
+- **Fallback de Cold Start (`consolidated_count < 17`):** Completa os slots restantes do pool `i` usando o perfil lexical base `user.cefr_band`, mantendo o limite superior absoluto de `target_slots <= 3` (`<= 15%`). **[v2 — modelo]** Isso vale para qualquer nível, do iniciante absoluto (`pre_A1`) ao fluente (`C2`) (p7). Para iniciantes, o perfil base é o vocabulário de sobrevivência do nível.
 
 ### 3.2 Pipeline Híbrido Determinístico (MongoDB Atlas Local + `$vectorSearch`)
 
@@ -542,6 +580,7 @@ class NoticingAnnotationBatch(BaseModel):
    - Máximo de **5 spans** por bloco de 150 palavras; excedentes são cortados mantendo prioridade: `error_gap` > `bound/contracted/homophonous` > `salient`.
 4. **Janela Obrigatória de Confirmação de *Noticing*:**
    - Uma nova estrutura só transita `noticed: False → True` (habilitando entrada no FSRS) mediante confirmação imediata (`POST /api/v1/noticing/{span_id}/confirm`) em até `120` segundos após a apresentação do estímulo, exigindo resposta de tarefa acoplada à forma (ex.: distinguir expansão de contração `who had` vs. `who would` ou aplicar o frame na produção da sessão).
+5. **[v2 — modelo] Português em pistas e instruções (p28).** A proibição de tradução vale para os **spans** (`structural_tag`, `contrastive_l2_pair`) e para a forma-alvo. Para `cefr_band in {"pre_A1", "A1", "A2"}` ou `tab_support`, as **pistas e instruções** (`hint_prompt`, `supportive_note_pt`, mensagens de interface) podem ser escritas em português simples. Elas continuam sem traduzir nem revelar a forma-alvo.
 
 ---
 
@@ -560,7 +599,7 @@ Todo encerramento de sessão (áudio ou escrita) passa pelo pipeline `AtomicInge
 | **Preferência estilística sem erro gramatical** | Frase gramaticalmente válida e natural no nível `user.cefr_band`, onde a sugestão seria apenas reescrita estilística opcional. | Descarta como `ErrorNode`. |
 | **Vocabulário básico já trivial (Chunk)** | Expressão com `token_count < 2` ou `token_count > 12`, ou `cefr_band < user.cefr_band - 1` (ex.: `"good morning"`, `"thank you"` para usuário B1/B2). | Descarta da extração de `ActiveChunk`. |
 | **Input passivo não notado** | Estrutura presente no texto/áudio consumido com `noticed == False` ou sem `user_anchor_sentence` autoral. | Bloqueia persistência em `learning_units`. |
-| **Sessão abandonada / volume insuficiente** | (`modality == "speaking"` **AND** `audio_duration_sec < 60`) **OR** (`modality == "writing"` **AND** `word_count < 50`). | Não gera `EpisodicSummary` vetorial; registra `affective_friction_events` (`reason="abandoned_below_threshold"`). |
+| ~~**Sessão abandonada / volume insuficiente**~~ **[v2 — modelo: removido]** | O piso mínimo de sessão deixa de existir (p11, p15). Qualquer prática conta: o que foi produzido entra no `EpisodicSummary` do dia e nas Unidades. Sair cedo não gera `affective_friction_events`. | Nenhum descarte por volume. |
 
 ### 4.2 Critérios Objetivos de Extração, Deduplicação e Orçamento
 
@@ -572,6 +611,23 @@ Todo encerramento de sessão (áudio ou escrita) passa pelo pipeline `AtomicInge
 
 **Teto Diário Global de Novos Cards FSRS (Proteção de Orçamento de 600s/dia):**
 - Máximo de **6 novas unidades** (`ErrorNode` + `ActiveChunk`) inseridas no FSRS por dia civil local do usuário (`max_new_units_per_day = 6`), **reduzido para 0** caso a fila de revisões vencidas já consuma `>= 80%` (`>= 480s`) do `daily_cost_budget_sec`.
+
+**[v2 — modelo] Ajustes de ingestão (p15, p20, p23, p27):**
+- **Excedentes.** Erros acima do teto, por sessão ou por dia, **não são descartados**.
+  - São persistidos como Ocorrências pendentes (`pending_ingestion = True`, sem card FSRS).
+  - Entram nos dias seguintes por ordem de prioridade: `global` > `recurring` > `morphosyntactic`.
+- **Escolha explícita no teto.** O aprendiz pode pedir mais novidade: `explicit_choices.kind = "more_new_units"`. O teto é ampliado para aquele dia e o pedido devolve `explicit_choice_warning`.
+- **`ActiveChunk` só com frase própria.**
+  - A condição 2 passa a ser: `cefr_band > user.cefr_band` **OR** a expressão ainda não está registrada para o usuário.
+  - A condição 3 (`user_anchor_sentence` autoral) é **sempre obrigatória**.
+  - `noticed == True` sozinho **não** cria `ActiveChunk`. Isso inclui expressões vindas do Treino com Música sem frase própria.
+- **`EpisodicSummary` diário.**
+  - Há **exatamente 1** por usuário por dia civil local: `UNIQUE(user_id, local_date)`, com *upsert* que funde todas as sessões do dia.
+  - Sem prática no dia, não existe resumo.
+  - Não há piso mínimo de volume.
+  - O payload inclui `stable_today` (unidades que viraram memória estável), `improvement_points` (de 1 a 3) e `tomorrow_review_plan`.
+  - O resumo nunca revela `target_correction` de Erros em `prompted`.
+- **Arquivamento.** `is_archived = True` só tira o resumo da **consulta do sistema** (`$vectorSearch`). O histórico do aprendiz continua exibindo todos os resumos.
 
 ---
 
@@ -635,7 +691,7 @@ O motor pedagógico só é considerado pronto para merge quando os **6 testes de
   1. Tentar indexar transcrição bruta (`unit_type="raw_transcript"` ou payload de 400 tokens) no repositório vetorial → lança `VectorPollutionError`.
   2. Submeter candidatos contendo: 1 typo mecânico (`"teh"` → `"the"`), 1 autocorreção imediata (`online_self_corrected=True`), 1 segmento com `asr_confidence=0.55` e 5 erros morfossintáticos reais → os 3 ruídos são descartados e apenas os **3** erros de maior severidade são persistidos (respeitando teto de 3/sessão).
   3. Reingerir um erro semanticamente equivalente (`cosine_similarity == 0.95`, mesma `error_category`) → contagem de linhas em `learning_units` permanece constante, `occurrence_count` incrementa de `1` para `2` e `feedback_state` volta para `detected`.
-  4. Encerrar sessão abandonada (`modality="speaking"`, `audio_duration_sec=35`, `word_count=0`) → `0` `EpisodicSummary` inseridos e `1` registro criado em `affective_friction_events`.
+  4. ~~Encerrar sessão abandonada → `0` `EpisodicSummary` e `1` `affective_friction_events`.~~ **[v2 — modelo]** Encerrar uma sessão curta (`audio_duration_sec=35`) → o `EpisodicSummary` do dia é criado ou atualizado com essa prática, e `0` registros entram em `affective_friction_events`. Duas sessões no mesmo dia → `1` único `EpisodicSummary` para `(user_id, local_date)`.
 
 ---
 
@@ -646,6 +702,7 @@ Esta seção estende as Seções 1–5 com um modo adaptativo **opt-in** fundame
 ### 6.1 Ativação Opt-In Pós-CEFR e Contrato `PATCH /api/v1/auth/preferences`
 
 - **Momento no Onboarding:** A escolha de perfil ocorre **exclusivamente após** a conclusão do nivelamento inicial CEFR (`CefrAssessmentService` em `docs/prompts-spec.md` §5), evitando viés de calibração linguística ou efeito teto em usuários sem comprometimento cognitivo persistente (`40–50%` segundo Veeh et al., 2017; *expertise-reversal effect*, Sweller, 2017).
+  - **[v2 — modelo] (p4):** Pode ser ligada e desligada **a qualquer momento**. O primeiro acesso oferece a opção, mas não a exige. A única exigência é não interferir no nivelamento: o nivelamento é avaliado sem adaptações. A autodeclaração é aceita sem verificação.
 - **Linguagem Não Estigmatizante (Chau et al., 2026):** A interface apresenta o modo `tab_support` como suporte adaptativo de ritmo e baixa carga cognitiva (reversível a qualquer momento, sem exigir declaração diagnóstica clínica).
 
 ```python
@@ -681,12 +738,22 @@ Ao iniciar uma sessão (`CreateSessionRequest.energy_mood_state: EnergyMoodState
 
 - **Controles de Calma e Pausas:** Em `tab_support`, `hide_countdown_timer = True`, `enable_mindfulness_anchor = True` e `break_checkpoint_after_sec = (duration_minutes * 60) // 2` quando `duration_minutes >= 20` (alinhado às pausas estruturadas de Veeh et al., 2017).
 
+**[v2 — modelo] Ajustes ao check-in e à trava (p12, p13, p21, p25):**
+- **Uma vez por dia.** O `energy_mood_state` é informado **uma vez por dia civil local**, persistido em `daily_states(user_id, local_date)` e reutilizado por todas as sessões do dia. Sem resposta, o padrão é `stable`.
+- **Trava sobrescrevível.** A trava anti-hipomania (`pacing_guard_active`) é o **padrão**, não um bloqueio absoluto. Com `explicit_intensity_choice = True`, como ao ativar o Ensaio sob Pressão ou pedir mais novidade, a trava é suspensa para aquela sessão e a resposta inclui `explicit_choice_warning`.
+- **Pedido num dia agitado.** Sem escolha explícita, a sessão pedida pela própria pessoa num dia `accelerated` é aceita e começa mais leve (só consolidação).
+- **Sem relógio para ninguém.** O cronômetro oculto deixa de ser exclusivo de TAB: **nenhuma** Sessão Livre exibe contagem regressiva (§7.1).
+
 ### 6.3 Micro-Sessão de `5 min`, *Single-Category Blocking* e Agrupamento Semântico
 
 1. **Micro-Sessão de `5 min` (`duration_minutes = 5`, `300s`):**
    - `TAB_ALLOWED_DURATIONS = {5, 10, 15, 20, 30}` (`allocate_session_time(..., allow_micro_duration=True)`). Solicitar `duration_minutes == 5` com `cognitive_profile == "standard"` lança `CognitiveEngineError(code="MICRO_DURATION_REQUIRES_TAB_SUPPORT")`.
    - Fatiamento `20% / 60% / 20%`: **`60s` Aquecimento FSRS** (`warmup_item_cap = 2`) / **`180s` Produção Ativa** (`_TURN_DURATION_TARGETS[5] = (20, 45)s`, `_WORD_COUNT_TARGETS[5] = (45, 70)` palavras; janela coerente com `60s` de Sakın et al., 2026 e prevenção de queda de `RVPA` em Rotenberg et al., 2025) / **`60s` Feedback Corretivo**.
    - **Limiar Suave de Prontidão & Ingestão Atômica (`is_gentle_tab`):** Quando `cognitive_profile == "tab_support"` e (`duration_minutes == 5` **OR** `energy_mood_state == "low_energy"`), o Bloco 2 e o `AtomicIngestionPipeline` reduzem o piso mínimo de sessão válida de `60.0s` / `50` palavras para **`min_speaking_duration_sec = 20.0`** e **`min_writing_word_count = 35`**, evitando falsos registros de abandono em micro-sessões concluídas.
+   - **[v2 — modelo] (p11):**
+     - A duração passa a ser uma **estimativa** do aprendiz, e a opção de `5 min` fica disponível para todos os perfis. Deixa de existir `MICRO_DURATION_REQUIRES_TAB_SUPPORT`.
+     - As proporções `20/60/20` orientam a ordem dos blocos, mas não cortam a sessão por tempo.
+     - O piso mínimo de sessão válida deixa de existir para todos (§4.1), então o limiar suave fica sem efeito.
 
 2. ***Single-Category Blocking* (`apply_single_category_blocking`):**
    - Em `standard`, `Pipeline A` usa `category_rank ASC` para misturar até `3` categorias gramaticais distintas (Seção 3.2).
@@ -716,6 +783,17 @@ Velocidade psicomotora e tarefas Stroop não respondem ao treino no TAB (Veeh et
 
 > **Invariante de Segurança para `standard`:** A transição direta `detected → recast_shown` continua estritamente bloqueada quando `allow_gentle_recast == False` (ou `cognitive_profile == "standard"`).
 
+**[v2 — modelo] Fim do *Recast* gentil imediato (p16).** A linha `low_energy` acima é **substituída**:
+- **Pista sempre primeiro.** Em `tab_support` + `low_energy`, a transição continua `detected → prompted`.
+- **Pista mais leve.** A resposta é `Stage1PromptResponse` com:
+  - `supportive_note_pt` acolhedor;
+  - `word_bank_cues`, filtrados pelo `HintLeakGuard`;
+  - pista parcial (*cued recall*), com `hint_round` começando pela pista **mais explícita** permitida.
+- **Revelação.** A resposta só aparece quando a autocorreção falha, ou quando o aprendiz pede explicitamente (`explicit_reveal_request`, com aviso).
+- **Fim do campo.** `allow_gentle_recast` deixa de existir.
+- **Sem exceções.** A transição direta `detected → recast_shown` passa a ser proibida para **todos** os perfis.
+- **Base.** O atalho da v1 vinha de uma dedução teórica. A vantagem da pista sobre a resposta pronta é medida diretamente (Lyster & Saito). Por isso, a pista com apoio prevalece.
+
 ### 6.6 *Streak* Compassivo (`grace_days = 3`)
 
 Para mitigar abandono diante de oscilações interepisódicas (`38.5%` de *dropout* em Veeh et al., 2017), `tab_support` configura `streak_grace_days = TAB_COMPASSIONATE_GRACE_DAYS = 3` (`gamification.py`):
@@ -723,6 +801,12 @@ Para mitigar abandono diante de oscilações interepisódicas (`38.5%` de *dropo
 - Se `gap_days == 1`: continuidade diária padrão (`current_streak_days + 1` ao ganhar XP).
 - Se **`2 <= gap_days <= 3`** (`streak_grace_days = 3`) e `stored_streak > 0`: `build_gamification_snapshot` preserva `current_streak_days` intacto e sinaliza `streak_protected_by_grace = True` (sem zeragem nem penalidade visual); ao concluir nova interação com XP, `apply_consistency_xp` incrementa `current_streak_days + 1`.
 - Se `gap_days > 3`: `current_streak_days` é zerado no snapshot e reinicia em `1` na próxima sessão.
+
+**[v2 — modelo] Sequência tolerante para todos (p6):**
+- **Margem para todos os perfis.** `streak_grace_days` vale para **todos os perfis**, como parâmetro configurável (*padrão sugerido:* `3`).
+- **Total de dias.** Um novo contador, `total_practice_days`, é monotônico e nunca diminui. Ele conta os dias civis com qualquer prática.
+- **Passada a margem.** A interface deixa de destacar a sequência e passa a destacar `total_practice_days`. A sequência reinicia sem mensagem punitiva.
+- **Retorno após ausência.** A primeira sessão depois de uma ausência maior que a margem começa mais leve: só consolidação, com as revisões atrasadas distribuídas no orçamento diário.
 
 ### 6.7 Critérios Adicionais de Aceitação (`pytest` — Casos 7–10)
 
@@ -751,3 +835,75 @@ Para mitigar abandono diante de oscilações interepisódicas (`38.5%` de *dropo
 - **Ações & Asserções:**
   1. `dispatch_stage1_prompt(..., allow_gentle_recast=False, supportive_note_pt=..., word_bank_cues=...)` (`stable`) → `Stage1PromptResponse` com `attempt_count == 1`, `"target_correction" not in payload`, e `supportive_note_pt` / `word_bank_cues` sanitizados pelo filtro anti-vazamento.
   2. `dispatch_stage1_prompt(..., allow_gentle_recast=True, ...)` (`low_energy`) → transição condicional `detected → recast_shown` (`attempt_count == 2`), emitindo `Stage2RecastResponse` com `requires_original_sentence is True` e filtro anti-cópia ativo antes de `reformulation_verified`.
+
+---
+
+## 7. [v2 — modelo] Regras do Modelo Conceitual Ainda Sem Contrato na v1
+
+Esta seção traz para o motor as regras do modelo (2026-12-05) que a v1 não cobre. Os nomes de campos são propostas de contrato e os valores são *padrões sugeridos* configuráveis.
+
+### 7.1 Tipos de Sessão (p11, p22)
+
+| `session_type` | Relógio | Estrutura | Correção | Restrições |
+| :--- | :--- | :--- | :--- | :--- |
+| **`free`** (Sessão Livre) | **Nenhum.** O `estimated_minutes` do aprendiz é só uma estimativa; a UI não mostra contagem regressiva e o tempo não encerra a sessão. | Aquecimento → Produção → Fechamento. As proporções `20/60/20` são só orientação. | Pista **logo depois** da fala com Erro (`clarification_request` como 1ª rodada na fala). | Vale tudo o que foi praticado, mesmo encerrando antes. |
+| **`pressure_rehearsal`** (Ensaio sob Pressão) | Pode ter pressão de tempo por turno, definida no cenário. | Aquecimento **breve** → Simulação → Correção pós-ensaio. | **Nenhuma** durante a simulação: os Erros ficam em `detected` com `deferred_until_rehearsal_end = True`. O ciclo começa ao fim do ensaio. | O aprendiz define `rehearsal_spec` (empresa ou contexto, papel, tipo de entrevista, idioma de trabalho). Disponível para `tab_support`, com `explicit_choice_warning` se `energy_mood_state != "stable"`. |
+
+Os dois tipos leem e alimentam o mesmo repositório `learning_units`. Um Erro surgido numa sessão `free` pode ser alvo num `pressure_rehearsal`, e o inverso também.
+
+### 7.2 Incentivo Gradual à Fala (p1, p5, p13)
+
+- **Medição.** `speech_share_14d` = proporção de turnos de fala nas sessões dos últimos 14 dias.
+  - Se `speech_share_14d < speech_nudge_threshold` (*padrão sugerido:* `0.2`), a próxima sessão oferece **um** convite curto para uma tarefa de fala. Exemplos: completar o trecho da música em voz alta, ou dizer a frase que acabou de escrever.
+  - O convite sempre lembra que o objetivo é destravar a conversação.
+- **Para `tab_support`:**
+  - **Dia difícil.** Não há convite em `low_energy` nem em `accelerated`.
+  - **Recusa.** Recusar não tem nenhum efeito em XP, sequência ou ritmo.
+  - **Recusas repetidas.** Depois de `nudge_refusal_limit` recusas seguidas (*padrão sugerido:* `5`), os convites param. Por `nudge_cooldown_days` (configurável), o sistema passa a usar uma mensagem de reconexão baseada nas `motivations` declaradas, sem pedir fala.
+
+### 7.3 Perfil do Aprendiz: Motivações, Objetivos e Nível (p3, p9, p24, p25, p26)
+
+- **Motivações (`motivations[]`).**
+  - São opcionais. Se o aprendiz pular, `motivation_prompt_due_at` reagenda a pergunta.
+  - São revisitáveis e servem de base para as mensagens de reconexão (§7.2).
+- **Objetivo pessoal (`personal_goal`).**
+  - Campos: `description`, `target_date?` (opcional) e `status ∈ {active, achieved, changed}`.
+  - Os objetivos anteriores ficam em `goal_history[]`.
+  - **Gatilhos de verificação**, que **sempre perguntam** antes de mudar o `status`:
+    - `target_date` passou;
+    - `goal_inactivity_days` sem prática relacionada;
+    - o avaliador detecta na produção uma menção de que o objetivo foi atingido (`goal_achievement_mention = True`).
+- **Nível.**
+  - O sistema calcula `level_signal` numa janela `level_window_days`. Os sinais são `ActiveChunk` acima do nível, a tendência de Ocorrências e a fração de Erros típicos do nível que já estão `resolved`.
+  - Os dias `tab_support` com `energy_mood_state != "stable"` ficam **fora** da janela.
+  - Quando o sinal cruza o limiar para cima ou para baixo, o sistema cria um `level_change_proposal`. O nível **só muda** quando o aprendiz confirma; ele também pode ajustar manualmente a qualquer momento.
+  - Quando o nível sobe, a primeira rodada de pista fica mais implícita e os apoios (*word bank*, *sentence starters*) diminuem.
+
+### 7.4 Escolha Explícita e Avisos (p12)
+
+- **Registro.** Toda escolha que contraria o padrão baseado em evidência para o aprendiz gera um registro em `explicit_choices(user_id, kind, created_at, context)`.
+- **Tipos (`kind`).** `reveal_answer`, `more_new_units`, `intensity_on_accelerated`, `pressure_rehearsal_tab`, `multiple_choice_only` e `disable_adaptations`.
+- **Resposta.** A escolha é **respeitada** e devolve um `explicit_choice_warning` curto, em linguagem simples, **sem bloquear** nada.
+- **Preferência permanente.** Uma escolha como `multiple_choice_only` vira preferência e é lembrada de forma leve, não a cada tela.
+
+### 7.5 Critérios Adicionais de Aceitação (`pytest` — Casos 11–15)
+
+#### Caso 11 — `test_graduated_hints_and_pending_cycle`
+- Com `max_hint_rounds=2`, a 1ª tentativa falha → `prompted` com `hint_round == 2` e **sem** `target_correction` no payload. A 2ª tentativa falha → `recast_shown`.
+- Encerrar a sessão em `recast_shown` sem frase original → o estado é preservado, `0` ratings são aplicados e `0` `affective_friction_events` são registrados. A próxima sessão retoma o ciclo antes de qualquer alvo novo.
+
+#### Caso 12 — `test_explicit_reveal_request_with_warning`
+- `POST /feedback/{id}/explicit-reveal` em `prompted` com `acknowledged_warning=true` → `Stage2RecastResponse` + `explicit_choice_warning`, 1 registro em `explicit_choices` e rating `Again` ao fechar.
+- Sem `acknowledged_warning` → `HTTP 422`.
+
+#### Caso 13 — `test_tab_low_energy_keeps_hint_first`
+- `tab_support` + `low_energy` → `detected → prompted` com `supportive_note_pt` e `word_bank_cues`.
+- Tentativa de `detected → recast_shown` → `InvalidStateTransitionError` em **qualquer** perfil.
+
+#### Caso 14 — `test_daily_summary_one_per_day_and_short_sessions_count`
+- Duas sessões no mesmo dia civil local, uma delas com `20s` de áudio → `1` `EpisodicSummary` para `(user_id, local_date)`, com os dados das duas.
+- Um dia sem sessão → `0` resumos.
+
+#### Caso 15 — `test_pacing_guard_overridden_by_explicit_choice`
+- `tab_support` + `accelerated` sem escolha explícita → `pacing_guard_active is True` e `0` alvos novos.
+- Com `explicit_intensity_choice=True` → a trava é suspensa para a sessão, vem `explicit_choice_warning` e 1 registro entra em `explicit_choices`.

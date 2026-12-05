@@ -1,0 +1,265 @@
+{
+  "propositions": [
+    {
+      "id": "p1",
+      "statement": "A pr\u00e1tica cobre produ\u00e7\u00e3o falada e produ\u00e7\u00e3o escrita. A fala \u00e9 o eixo; a escrita \u00e9 opcional \u2014 antes de tudo um caminho para destravar a fala, e tamb\u00e9m um objetivo pr\u00f3prio quando o objetivo pessoal do aprendiz o exige (ex.: entrevistas escritas). Quando o aprendiz fica s\u00f3 na escrita, a pr\u00e1tica o incentiva gradualmente em dire\u00e7\u00e3o \u00e0 fala, de forma que ele entenda que o objetivo \u00e9 destravar a conversa\u00e7\u00e3o (ex.: em entrevistas em ingl\u00eas). Para pessoas com TAB, a forma desse incentivo \u00e9 diferente.",
+      "status": "accepted",
+      "activity": "requirements",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p2",
+      "statement": "Para a pessoa com TAB, o incentivo gradual \u00e0 fala respeita o estado de energia e humor do dia: num dia de pouca energia ou de agita\u00e7\u00e3o ele n\u00e3o acontece; quando acontece, \u00e9 um convite que ela pode recusar sem perder nada. Diante de recusas repetidas, o convite cessa e d\u00e1 lugar a uma abordagem menos incisiva, que traz de volta as motiva\u00e7\u00f5es pessoais dela para aprender ingl\u00eas. Quando \u00e9 a pr\u00f3pria pessoa que pede para praticar num dia de agita\u00e7\u00e3o, a pr\u00e1tica \u00e9 aceita, mas recome\u00e7a de forma mais leve, para evitar sobrecarga e um abandono posterior.",
+      "status": "superseded",
+      "activity": "requirements",
+      "reason": "O usu\u00e1rio decidiu que, mesmo num dia de agita\u00e7\u00e3o, a escolha expl\u00edcita da pessoa com TAB pelo Ensaio sob Press\u00e3o \u00e9 respeitada, com aviso; o recome\u00e7o mais leve passa a ser apenas o padr\u00e3o.",
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p3",
+      "statement": "No in\u00edcio, o sistema pergunta ao aprendiz por que ele quer aprender ingl\u00eas. Responder \u00e9 opcional: se ele pular, segue normalmente e o sistema pergunta de novo mais tarde. As motiva\u00e7\u00f5es podem mudar com o tempo \u2014 quando uma deixa de valer (ex.: o objetivo foi atingido), o sistema percebe e pergunta de novo. Elas s\u00e3o usadas para reconectar o aprendiz quando ele se afasta ou recusa a pr\u00e1tica repetidamente.",
+      "status": "accepted",
+      "activity": "requirements",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p4",
+      "statement": "Entre condi\u00e7\u00f5es que afetam a cogni\u00e7\u00e3o, por enquanto o sistema se adapta apenas ao transtorno afetivo bipolar (TAB); outras condi\u00e7\u00f5es (ex.: TDAH) ficam fora, como pauta para uma evolu\u00e7\u00e3o futura. \u00c9 a pr\u00f3pria pessoa quem declara que tem TAB \u2014 o sistema confia nela \u2014, e quem n\u00e3o declara \u00e9 tratado como qualquer outro aprendiz. As adapta\u00e7\u00f5es s\u00e3o escolha dela: pode deslig\u00e1-las e relig\u00e1-las quando quiser.",
+      "status": "accepted",
+      "activity": "requirements",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p5",
+      "statement": "O foco do sistema \u00e9 destravar a fala. Ouvir (ex.: Treino com M\u00fasica) e ler (ex.: textos de apoio) est\u00e3o dentro como pontes para a fala: quem fica s\u00f3 ouvindo ou s\u00f3 lendo \u00e9 incentivado aos poucos a falar \u2014 por exemplo, ouvir e tentar falar para completar o que est\u00e1 na m\u00fasica. Quem busca apenas compreender ingl\u00eas, sem inten\u00e7\u00e3o de chegar \u00e0 fala, est\u00e1 fora do que o sistema resolve.",
+      "status": "accepted",
+      "activity": "requirements",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p6",
+      "statement": "A const\u00e2ncia \u00e9 o que faz o aprendizado acontecer. Quando o aprendiz se ausenta (viagem, doen\u00e7a, des\u00e2nimo) e volta, o sistema o acolhe sem punir e recome\u00e7a de forma mais leve. A sequ\u00eancia de dias tolera uma margem de aus\u00eancia configur\u00e1vel sem quebrar; passada essa margem, o destaque \u00e9 o total de dias j\u00e1 praticados, que nunca diminui. No outro extremo, praticar demais num mesmo dia n\u00e3o \u00e9 celebrado como const\u00e2ncia: \u00e9 tratado com cuidado, segundo a evid\u00eancia cient\u00edfica sobre distribuir a pr\u00e1tica no tempo \u2014 e, para a pessoa com TAB, o conte\u00fado novo \u00e9 limitado.",
+      "status": "accepted",
+      "activity": "requirements",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p7",
+      "statement": "Pessoas que n\u00e3o sabem nada de ingl\u00eas tamb\u00e9m s\u00e3o p\u00fablico do sistema: a pr\u00e1tica se ajusta ao n\u00edvel em que cada aprendiz est\u00e1, inclusive o mais baixo.",
+      "status": "accepted",
+      "activity": "requirements",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p8",
+      "statement": "Toda atividade de pr\u00e1tica precisa de respaldo cient\u00edfico, e entra apenas da forma que a evid\u00eancia sustenta. Formatos comuns, como flashcards e m\u00faltipla escolha, podem entrar se usados assim: a evoca\u00e7\u00e3o ativa (tentar lembrar/produzir sem pistas) \u00e9 priorizada sobre o reconhecimento de op\u00e7\u00f5es; a m\u00faltipla escolha serve como degrau para itens rec\u00e9m-aprendidos ou para treinar nuances sutis (ex.: in/on/at); e a revis\u00e3o \u00e9 combinada com repeti\u00e7\u00e3o espa\u00e7ada, no momento em que o item est\u00e1 prestes a ser esquecido. Sair do degrau \u00e9 gradual: o apoio \u00e9 retirado aos poucos (pistas parciais), travar ao tentar lembrar \u00e9 esperado e vem acompanhado de uma pista antes da resposta, e s\u00f3 a evoca\u00e7\u00e3o sem op\u00e7\u00f5es conta como dom\u00ednio. Quando evid\u00eancias se chocam, prevalece a mais espec\u00edfica para a pessoa \u2014 para quem declarou TAB, a evid\u00eancia sobre TAB.",
+      "status": "superseded",
+      "activity": "requirements",
+      "reason": "O usu\u00e1rio decidiu que a escolha expl\u00edcita da pessoa vale mais que o padr\u00e3o definido pela evid\u00eancia sobre TAB, com um aviso a ela; p8 ser\u00e1 reformulada com essa ressalva.",
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p9",
+      "statement": "A pr\u00e1tica se orienta pelo objetivo pessoal do aprendiz \u2014 passar numa entrevista em ingl\u00eas, viajar para fora, conversar com outras pessoas, ou algo bem espec\u00edfico (apresentar num congresso, passar no TOEFL). Qualquer objetivo \u00e9 admitido, desde que envolva destravar ou manter a fala. Quem ainda n\u00e3o tem objetivo definido pratica guiado pelo seu n\u00edvel, e o sistema pergunta o objetivo mais tarde.",
+      "status": "accepted",
+      "activity": "requirements",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p10",
+      "statement": "Unidade de Aprendizado: o que o sistema guarda da pr\u00e1tica de um aprendiz para trazer de volta depois. \u00c9 de dois tipos: Erro e Express\u00e3o. Erro: um problema espec\u00edfico que o aprendiz precisa superar (ex.: n\u00e3o usar o passado \u00e9 um Erro; errar a forma de um verbo irregular \u00e9 outro); cada frase errada \u00e9 uma Ocorr\u00eancia de um Erro. Categoria: um agrupamento amplo de Erros (ex.: tempo verbal), que apenas agrupa \u2014 n\u00e3o \u00e9 ela que se pratica. Express\u00e3o: algo que o aprendiz usou corretamente e que \u00e9 novo para ele ou acima do seu n\u00edvel; o que ele j\u00e1 domina no seu n\u00edvel n\u00e3o \u00e9 guardado.",
+      "status": "accepted",
+      "activity": "domain_modeling",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p11",
+      "statement": "Sess\u00e3o: um per\u00edodo de pr\u00e1tica. \u00c9 de dois tipos: Ensaio sob Press\u00e3o \u2014 ativado pelo aprendiz para simular, com press\u00e3o, uma entrevista em ingl\u00eas que ele mesmo define; e Sess\u00e3o Livre \u2014 o aprendiz indica mais ou menos quanto tempo pretende gastar, mas n\u00e3o h\u00e1 rel\u00f3gio correndo: o tempo \u00e9 uma estimativa, n\u00e3o um limite. A pessoa com TAB tamb\u00e9m pode ativar o Ensaio sob Press\u00e3o, se quiser.",
+      "status": "accepted",
+      "activity": "domain_modeling",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p12",
+      "statement": "Toda atividade de pr\u00e1tica precisa de respaldo cient\u00edfico, e entra apenas da forma que a evid\u00eancia sustenta. Formatos comuns, como flashcards e m\u00faltipla escolha, podem entrar se usados assim: a evoca\u00e7\u00e3o ativa (tentar lembrar/produzir sem pistas) \u00e9 priorizada sobre o reconhecimento de op\u00e7\u00f5es; a m\u00faltipla escolha serve como degrau para itens rec\u00e9m-aprendidos ou para treinar nuances sutis (ex.: in/on/at); e a revis\u00e3o \u00e9 combinada com repeti\u00e7\u00e3o espa\u00e7ada, no momento em que o item est\u00e1 prestes a ser esquecido. Sair do degrau \u00e9 gradual: o apoio \u00e9 retirado aos poucos (pistas parciais), travar ao tentar lembrar \u00e9 esperado e vem acompanhado de uma pista antes da resposta, e s\u00f3 a evoca\u00e7\u00e3o sem op\u00e7\u00f5es conta como dom\u00ednio. Quando evid\u00eancias se chocam, prevalece por padr\u00e3o a mais espec\u00edfica para a pessoa \u2014 para quem declarou TAB, a evid\u00eancia sobre TAB. Mas a escolha expl\u00edcita da pessoa vale mais que esse padr\u00e3o: se ela escolher algo que a evid\u00eancia desaconselha para ela, a escolha \u00e9 respeitada e ela recebe um aviso.",
+      "status": "accepted",
+      "activity": "requirements",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p13",
+      "statement": "Para a pessoa com TAB, o incentivo gradual \u00e0 fala respeita o estado de energia e humor do dia: num dia de pouca energia ou de agita\u00e7\u00e3o ele n\u00e3o acontece; quando acontece, \u00e9 um convite que ela pode recusar sem perder nada. Diante de recusas repetidas, o convite cessa e d\u00e1 lugar a uma abordagem menos incisiva, que traz de volta as motiva\u00e7\u00f5es pessoais dela para aprender ingl\u00eas. Quando \u00e9 a pr\u00f3pria pessoa que pede para praticar num dia de agita\u00e7\u00e3o, a pr\u00e1tica \u00e9 aceita e, por padr\u00e3o, recome\u00e7a de forma mais leve, para evitar sobrecarga e um abandono posterior; mas se ela escolher explicitamente mais intensidade (ex.: o Ensaio sob Press\u00e3o), a escolha \u00e9 respeitada e ela recebe um aviso.",
+      "status": "accepted",
+      "activity": "requirements",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p14",
+      "statement": "Aprendiz: a pessoa que pratica. Tem um n\u00edvel de ingl\u00eas, definido no in\u00edcio, que muda com o tempo: o sistema percebe a evolu\u00e7\u00e3o e o ajusta, e o pr\u00f3prio aprendiz tamb\u00e9m pode ajust\u00e1-lo. Pode ter motiva\u00e7\u00f5es e um objetivo pessoal declarados. Pode declarar que tem TAB (ligando ou desligando as adapta\u00e7\u00f5es) \u2014 e, somente nesse caso, informa o estado do dia (pouca energia, est\u00e1vel ou agitado). Acumula Unidades de Aprendizado e Sess\u00f5es.",
+      "status": "superseded",
+      "activity": "domain_modeling",
+      "reason": "O usu\u00e1rio decidiu que o sistema prop\u00f5e a mudan\u00e7a de n\u00edvel e o aprendiz confirma, em vez de o sistema ajustar sozinho (alinhado \u00e0 regra de mudan\u00e7a de n\u00edvel aceita).",
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p15",
+      "statement": "Resumo do Dia: o registro do que o aprendiz praticou num dia, onde travou e como evoluiu. H\u00e1 um \u00fanico Resumo do Dia por dia, juntando todas as Sess\u00f5es daquele dia; se n\u00e3o houve pr\u00e1tica, n\u00e3o h\u00e1 resumo. Serve a dois fins: o aprendiz o v\u00ea ao fim do dia, e o sistema o guarda como mem\u00f3ria do que aconteceu, para usar depois.",
+      "status": "accepted",
+      "activity": "domain_modeling",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p16",
+      "statement": "Quando o aprendiz comete um Erro, o sistema primeiro d\u00e1 uma pista para que ele mesmo se corrija; nunca entrega a resposta pronta de cara. As pistas v\u00e3o da mais impl\u00edcita \u00e0 mais expl\u00edcita, em um n\u00famero configur\u00e1vel de rodadas. Se a tentativa depois das pistas ainda falhar, o sistema mostra a forma correta com uma explica\u00e7\u00e3o curta da diferen\u00e7a e pede uma frase nova e original do aprendiz usando a estrutura; copiar a forma mostrada n\u00e3o fecha o ciclo, e uma tentativa vazia ou id\u00eantica \u00e0 frase original n\u00e3o conta como tentativa. O Erro fica marcado como \"precisou da resposta\". Se o aprendiz n\u00e3o consegue criar a frase pr\u00f3pria (desiste, cansa, encerra a sess\u00e3o), o ciclo fica pendente, sem puni\u00e7\u00e3o, e volta numa pr\u00f3xima sess\u00e3o. Para a pessoa com TAB num dia de pouca energia, a pista \u00e9 mais leve, com mais apoio (pista parcial, banco de palavras) e em tom acolhedor. Qualquer aprendiz pode pedir para ver a resposta direto: a escolha \u00e9 respeitada, com aviso.",
+      "status": "accepted",
+      "activity": "behavioral_specification",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p17",
+      "statement": "Fechar o ciclo de corre\u00e7\u00e3o numa sess\u00e3o n\u00e3o supera um Erro: ele passa a \"em consolida\u00e7\u00e3o\". O Erro s\u00f3 \u00e9 dado como superado quando revis\u00f5es espa\u00e7adas, em dias diferentes, mostram mem\u00f3ria est\u00e1vel, incluindo pelo menos um uso correto espont\u00e2neo em produ\u00e7\u00e3o livre, sem op\u00e7\u00f5es nem pistas. Ver a corre\u00e7\u00e3o, dizer \"entendi\" ou copiar a forma nunca supera um Erro.",
+      "status": "accepted",
+      "activity": "behavioral_specification",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p18",
+      "statement": "Todo Erro passa pelas fases Detectado \u2192 Pista dada \u2192 Resposta mostrada (s\u00f3 se a autocorre\u00e7\u00e3o falhar) \u2192 Em consolida\u00e7\u00e3o \u2192 Superado \u2192 Fora da revis\u00e3o (quando a mem\u00f3ria j\u00e1 \u00e9 de longo prazo), sem pular nenhuma. Se aparece uma nova Ocorr\u00eancia do mesmo Erro, ou se ele falha numa revis\u00e3o, volta a Detectado \u2014 mesmo que j\u00e1 estivesse superado ou fora da revis\u00e3o \u2014 e a exig\u00eancia para ser superado de novo fica mais r\u00edgida.",
+      "status": "accepted",
+      "activity": "behavioral_specification",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p19",
+      "statement": "Cada vez que o aprendiz pratica uma Unidade de Aprendizado, a for\u00e7a da mem\u00f3ria dela \u00e9 recalculada e a pr\u00f3xima revis\u00e3o \u00e9 marcada para quando a chance de lembrar cair at\u00e9 uma meta de reten\u00e7\u00e3o configur\u00e1vel. O resultado da pr\u00e1tica define o peso: acerto de primeira, espont\u00e2neo, em contexto novo \u2192 melhor avalia\u00e7\u00e3o; acerto de primeira \u2192 bom; acerto com apoio ou autocorre\u00e7\u00e3o depois da pista \u2192 dif\u00edcil; precisou da resposta \u2192 falha. Acertos aumentam o intervalo; falhas o encurtam sem zerar. S\u00f3 a primeira pr\u00e1tica do dia de cada Unidade conta para remarcar a revis\u00e3o (acerto ou falha); as seguintes ficam registradas mas n\u00e3o alteram a mem\u00f3ria. No perfil geral, muita hesita\u00e7\u00e3o num acerto pode baixar \"bom\" para \"dif\u00edcil\"; para a pessoa com TAB, hesita\u00e7\u00e3o e lentid\u00e3o nunca contam \u2014 nem no Ensaio sob Press\u00e3o, onde aparecem s\u00f3 como retorno de flu\u00eancia.",
+      "status": "accepted",
+      "activity": "behavioral_specification",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p20",
+      "statement": "Uma Express\u00e3o s\u00f3 nasce quando o aprendiz a usa corretamente numa frase pr\u00f3pria \u2014 ouvir, ler ou cantar junto n\u00e3o cria Express\u00e3o \u2014 e precisa ser nova para ele (acima do n\u00edvel ou ainda n\u00e3o registrada para ele). Usos repetidos da mesma Express\u00e3o se juntam a ela, sem duplicar. Ela entra em revis\u00e3o espa\u00e7ada com tarefas de produ\u00e7\u00e3o (criar uma frase nova com ela) e \u00e9 dominada pelo mesmo crit\u00e9rio de um Erro superado; uma falha a devolve para \"em consolida\u00e7\u00e3o\". Express\u00f5es n\u00e3o passam pelo ciclo pista/resposta, que \u00e9 s\u00f3 dos Erros.",
+      "status": "accepted",
+      "activity": "behavioral_specification",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p21",
+      "statement": "Numa Sess\u00e3o, o aquecimento revisa primeiro as Unidades mais atrasadas (revis\u00e3o antes de novidade). A produ\u00e7\u00e3o usa ampla maioria de conte\u00fado que o aprendiz j\u00e1 domina e uma pequena fatia configur\u00e1vel de alvos atrasados, escolhidos pelo risco de esquecimento e pela rela\u00e7\u00e3o com o tema e com o objetivo pessoal. Os dois tipos de Sess\u00e3o e todos os objetivos leem e alimentam a mesma mem\u00f3ria. Sair antes do previsto n\u00e3o \u00e9 abandono e n\u00e3o reduz nada nas sess\u00f5es seguintes. Para a pessoa com TAB: os alvos v\u00eam de uma \u00fanica Categoria e em menor n\u00famero; o conte\u00fado conhecido chega em pequenos grupos tem\u00e1ticos, com come\u00e7os de frase prontos e uma pergunta curta por vez; num dia de pouca energia as metas s\u00e3o reduzidas; num dia agitado, ou depois de um n\u00famero configur\u00e1vel de sess\u00f5es no mesmo dia, por padr\u00e3o n\u00e3o entra nenhum alvo novo, s\u00f3 consolida\u00e7\u00e3o \u2014 mas se ela escolher explicitamente mais intensidade, a escolha \u00e9 respeitada, com aviso.",
+      "status": "accepted",
+      "activity": "behavioral_specification",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p22",
+      "statement": "Na Sess\u00e3o Livre n\u00e3o h\u00e1 rel\u00f3gio, e a pista vem logo depois da fala com Erro, como um pedido de esclarecimento natural na conversa. O Ensaio sob Press\u00e3o come\u00e7a com um aquecimento breve (a press\u00e3o vem depois de pr\u00e1tica com apoio); durante a simula\u00e7\u00e3o, o interlocutor n\u00e3o interrompe para corrigir: os Erros s\u00e3o guardados e o ciclo pista \u2192 nova tentativa \u2192 resposta acontece depois do ensaio.",
+      "status": "accepted",
+      "activity": "behavioral_specification",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p23",
+      "statement": "H\u00e1 um limite configur\u00e1vel de Unidades de Aprendizado novas por dia; repeti\u00e7\u00f5es de Unidades j\u00e1 existentes n\u00e3o contam como novas. Quando as revis\u00f5es atrasadas acumulam al\u00e9m de um ponto configur\u00e1vel, nenhuma Unidade nova entra at\u00e9 essa d\u00edvida cair. O que excede o limite n\u00e3o \u00e9 descartado: fica registrado como Ocorr\u00eancia e pode entrar nos dias seguintes, priorizando os Erros que atrapalham a compreens\u00e3o. Para a pessoa com TAB o limite \u00e9 menor. O aprendiz pode pedir mais novidade: a escolha \u00e9 respeitada, com aviso.",
+      "status": "accepted",
+      "activity": "behavioral_specification",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p24",
+      "statement": "Ao longo de um per\u00edodo configur\u00e1vel, o sistema observa a produ\u00e7\u00e3o livre do aprendiz (Express\u00f5es acima do n\u00edvel, Erros em queda, Erros t\u00edpicos do n\u00edvel superados). Quando os sinais apontam evolu\u00e7\u00e3o \u2014 ou queda \u2014, o sistema prop\u00f5e a mudan\u00e7a de n\u00edvel e o aprendiz confirma ou ajusta; o aprendiz tamb\u00e9m pode ajustar a qualquer momento. Dias at\u00edpicos da pessoa com TAB (pouca energia ou agita\u00e7\u00e3o) ficam fora dessa avalia\u00e7\u00e3o. Quando o n\u00edvel sobe, os apoios s\u00e3o retirados aos poucos.",
+      "status": "accepted",
+      "activity": "behavioral_specification",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p25",
+      "statement": "Aprendiz: a pessoa que pratica. Tem um n\u00edvel de ingl\u00eas, definido no in\u00edcio, que muda com o tempo: quando o sistema percebe evolu\u00e7\u00e3o ou queda, ele prop\u00f5e a mudan\u00e7a, e o aprendiz confirma ou ajusta; o pr\u00f3prio aprendiz tamb\u00e9m pode ajust\u00e1-lo a qualquer momento. Pode ter motiva\u00e7\u00f5es e um objetivo pessoal declarados. Pode declarar que tem TAB (ligando ou desligando as adapta\u00e7\u00f5es) \u2014 e, somente nesse caso, informa o estado do dia (pouca energia, est\u00e1vel ou agitado). Acumula Unidades de Aprendizado e Sess\u00f5es.",
+      "status": "accepted",
+      "activity": "domain_modeling",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p26",
+      "statement": "Quando um objetivo declarado tinha data e ela passou, quando o aprendiz fica um per\u00edodo configur\u00e1vel sem praticar nada ligado a ele, ou quando o aprendiz comenta durante a pr\u00e1tica que o alcan\u00e7ou, o sistema pergunta se o objetivo foi atingido, mudou ou continua valendo \u2014 nunca presume. O objetivo pode ter uma data, opcional. Um objetivo atingido \u00e9 comemorado e fica no hist\u00f3rico; nada aprendido se perde, porque a mem\u00f3ria \u00e9 a mesma para todos os objetivos.",
+      "status": "accepted",
+      "activity": "behavioral_specification",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p27",
+      "statement": "O Resumo do Dia re\u00fane os temas praticados, os principais travamentos, o que virou mem\u00f3ria est\u00e1vel, poucos pontos exatos de melhoria e o plano de revis\u00e3o do dia seguinte; n\u00e3o revela a resposta de Erros ainda na fase da pista. Os resumos recentes alimentam as pr\u00f3ximas sess\u00f5es \u2014 para dar continuidade aos temas e n\u00e3o repetir cen\u00e1rios, nunca como alvo de revis\u00e3o \u2014 e ajudam a perceber mudan\u00e7as de n\u00edvel e de objetivo. Depois de um tempo configur\u00e1vel, o sistema deixa de consultar os resumos antigos, mas o aprendiz continua vendo todo o seu hist\u00f3rico.",
+      "status": "accepted",
+      "activity": "behavioral_specification",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p28",
+      "statement": "O que \u00e9 apenas visto ou ouvido (texto de apoio, m\u00fasica, destaques) nunca cria nem fortalece uma Unidade de Aprendizado; s\u00f3 entra em revis\u00e3o o que o aprendiz produziu, ou o que ele percebeu e confirmou com uma tarefa logo em seguida. Os destaques no texto s\u00e3o poucos, priorizam as lacunas do pr\u00f3prio aprendiz e n\u00e3o trazem tradu\u00e7\u00e3o pronta. Pistas e instru\u00e7\u00f5es podem vir em portugu\u00eas, em linguagem simples, para iniciantes e para a pessoa com TAB.",
+      "status": "accepted",
+      "activity": "behavioral_specification",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    },
+    {
+      "id": "p29",
+      "statement": "N\u00e3o viram Erro nem Ocorr\u00eancia: erro de digita\u00e7\u00e3o; ru\u00eddo ou baixa confian\u00e7a no reconhecimento da fala; autocorre\u00e7\u00e3o imediata na mesma fala (que conta como sinal de dom\u00ednio); mera prefer\u00eancia de estilo. Em cada produ\u00e7\u00e3o, o sistema trata poucos Erros, os de maior impacto, nesta ordem: os que atrapalham a compreens\u00e3o, depois os recorrentes, depois os gramaticais pontuais.",
+      "status": "accepted",
+      "activity": "behavioral_specification",
+      "reason": null,
+      "flagged_against_id": null,
+      "accepted_via": null
+    }
+  ]
+}
