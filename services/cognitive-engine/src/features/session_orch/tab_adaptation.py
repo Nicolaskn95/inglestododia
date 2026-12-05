@@ -738,13 +738,20 @@ def build_tab_session_adaptation(
     cefr_band: str = "B2",
     consolidated_items: Sequence[ContextPoolItem] = (),
     target_items: Sequence[ContextPoolItem] = (),
+    explicit_intensity_choice: bool = False,
 ) -> tuple[TabSessionAdaptationDTO, list[ContextPoolItem]]:
-    """Build complete TabSessionAdaptationDTO and return (dto, blocked_target_items)."""
+    """Build complete TabSessionAdaptationDTO and return (dto, blocked_target_items).
+
+    v2 (p12): the anti-hypomania pacing guard is a default, not a lock. With
+    `explicit_intensity_choice` the guard is suspended for this session (the caller
+    records the choice and returns a warning).
+    """
     normalized_cefr = cefr_band.strip().upper() or "B2"
-    show_l1_gloss = normalized_cefr in {"A1", "A2"}
-    pacing_guard_active = (
+    show_l1_gloss = normalized_cefr in {"PRE_A1", "A1", "A2"}
+    default_guard = (
         energy_mood_state == "accelerated" or sessions_today >= TAB_PACING_GUARD_SESSIONS_THRESHOLD
     )
+    pacing_guard_active = default_guard and not explicit_intensity_choice
     gentle_hint_support = energy_mood_state == "low_energy"
     single_channel_recommended = energy_mood_state == "low_energy"
     max_new_units_today = 0 if pacing_guard_active else TAB_MAX_NEW_UNITS_PER_DAY

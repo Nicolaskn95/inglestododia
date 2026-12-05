@@ -881,8 +881,8 @@ class InMemoryMemoryRAGRepository:
     ) -> PendingOccurrenceRecord:
         """Store a pending occurrence in memory."""
         async with self._lock:
-            self._pending_occurrences[(record.user_id, record.occurrence_id)] = (
-                record.model_copy(deep=True)
+            self._pending_occurrences[(record.user_id, record.occurrence_id)] = record.model_copy(
+                deep=True
             )
         return record
 
@@ -1768,8 +1768,8 @@ class MongoVectorRAGRepository:
 
     async def list_pending_occurrences(self, user_id: UUID) -> list[PendingOccurrenceRecord]:
         """List pending occurrences for user_id ordered by created_at."""
-        cursor = self._db["pending_occurrences"].find({"user_id": str(user_id)}).sort(
-            "created_at", 1
+        cursor = (
+            self._db["pending_occurrences"].find({"user_id": str(user_id)}).sort("created_at", 1)
         )
         records: list[PendingOccurrenceRecord] = []
         async for doc in cursor:

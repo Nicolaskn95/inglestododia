@@ -189,7 +189,7 @@ async def test_error_node_cannot_resolve_from_recast_without_original_reformulat
         max_hint_rounds=1,
     )
 
-    # 1. Failing attempt on the last (only) hint round -> transitions to recast_shown, attempt_count == 2, unlocks target
+    # 1. Failing attempt on the last (only) hint round -> recast_shown, attempt_count == 2
     recast_response = await fsm.submit_attempt(
         user_id,
         error_node.unit_id,
@@ -209,9 +209,7 @@ async def test_error_node_cannot_resolve_from_recast_without_original_reformulat
     with pytest.raises(InvalidStateTransitionError):
         FeedbackStateMachine.transition_state(FeedbackState.DETECTED, FeedbackState.RECAST_SHOWN)
     with pytest.raises(InvalidStateTransitionError):
-        FeedbackStateMachine.transition_state(
-            FeedbackState.PROMPTED, FeedbackState.RESOLVED
-        )
+        FeedbackStateMachine.transition_state(FeedbackState.PROMPTED, FeedbackState.RESOLVED)
 
     # 3. Near-literal copy -> fails anti-copy guard, stays in recast_shown (attempt_count == 3)
     near_copy = "I have worked here since 2023"

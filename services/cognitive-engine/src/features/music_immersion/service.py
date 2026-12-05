@@ -9,6 +9,7 @@ from uuid import UUID, uuid4
 from fsrs import Rating
 
 from core.clock import ClockPort
+from core.config import get_settings
 from core.embeddings import EmbeddingPort
 from core.exceptions import CognitiveEngineError, ResourceNotFoundError
 from core.gemini_client import GeminiPort, TabPromptContext
@@ -62,7 +63,6 @@ from features.session_orch.gamification import (
     local_date_str,
 )
 from features.session_orch.tab_adaptation import (
-    TAB_COMPASSIONATE_GRACE_DAYS,
     TAB_MAX_NEW_UNITS_PER_DAY,
     TAB_PACING_GUARD_SESSIONS_THRESHOLD,
 )
@@ -187,7 +187,7 @@ class MusicImmersionService:
             default_cefr_band=default_cefr_band,
             default_timezone=default_timezone,
         )
-        grace_days = TAB_COMPASSIONATE_GRACE_DAYS if is_tab else 0
+        grace_days = get_settings().streak_grace_days  # v2 (p6): margin for every profile
         raw_gam = await self._rag_repo.get_gamification(user_id)
         gamification = build_gamification_snapshot(
             raw_gam,
@@ -605,7 +605,7 @@ class MusicImmersionService:
         if not was_already_solved:
             xp_delta = XP_MUSIC_CORRECT if is_correct else XP_MUSIC_EFFORT
 
-        grace_days = TAB_COMPASSIONATE_GRACE_DAYS if is_tab else 0
+        grace_days = get_settings().streak_grace_days  # v2 (p6): margin for every profile
         raw_gam = await self._rag_repo.get_gamification(user_id)
         current_gam = build_gamification_snapshot(
             raw_gam,
@@ -686,7 +686,7 @@ class MusicImmersionService:
             default_cefr_band=default_cefr_band,
             default_timezone=default_timezone,
         )
-        grace_days = TAB_COMPASSIONATE_GRACE_DAYS if is_tab else 0
+        grace_days = get_settings().streak_grace_days  # v2 (p6): margin for every profile
         prior = await self._music_repo.get_attempt(user_id, excerpt_id)
 
         if request.mode == "shadowing":

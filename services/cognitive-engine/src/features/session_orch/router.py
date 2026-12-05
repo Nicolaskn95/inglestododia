@@ -304,6 +304,23 @@ async def synthesize_interlocutor_tts_endpoint(
 
 
 @router.post(
+    "/sessions/{session_id}/rehearsal/finish",
+    response_model=SessionBootstrapResponse,
+    summary="End a Pressure Rehearsal simulation and start post-rehearsal hint cycles",
+)
+async def finish_rehearsal_endpoint(
+    session_id: UUID,
+    current_user: UserDocument = Depends(require_onboarded_user),
+    service: SessionOrchestrationService = Depends(get_session_service),
+) -> SessionBootstrapResponse:
+    """No correction during the rehearsal; hints for its errors start here (p22)."""
+    return await service.finish_rehearsal(
+        user_id=current_user.user_id,
+        session_id=session_id,
+    )
+
+
+@router.post(
     "/sessions/{session_id}/complete",
     response_model=DailyDiagnosticSummaryResponse,
     summary="Finalize session, execute AtomicIngestionPipeline, and return diagnostic summary",

@@ -32,7 +32,7 @@ async def test_dashboard_home_contract(
     assert body["user_id"] == str(test_settings.default_user_id)
     assert body["cefr_band"] == "B2"
     assert body["timezone"] == "America/Sao_Paulo"
-    assert body["available_durations"] == [10, 15, 20, 30]
+    assert body["available_durations"] == [5, 10, 15, 20, 30]
     assert body["recommended_duration_minutes"] in {10, 15, 20, 30}
     assert isinstance(body["today_curated_topic_preview"], str)
     assert len(body["today_curated_topic_preview"]) > 0

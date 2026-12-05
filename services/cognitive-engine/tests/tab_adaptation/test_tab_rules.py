@@ -266,7 +266,7 @@ async def test_preferences_patch_onboarding_persistence_and_standard_switch(
             dash_std = await client.get("/api/v1/dashboard/home", headers=headers)
             assert dash_std.status_code == 200
             assert dash_std.json()["cognitive_profile"] == "standard"
-            assert dash_std.json()["available_durations"] == [10, 15, 20, 30]
+            assert dash_std.json()["available_durations"] == [5, 10, 15, 20, 30]
             assert dash_std.json()["tab_adaptations"] is None
 
     # Validate UpdatePreferencesRequest strictness directly
@@ -274,16 +274,13 @@ async def test_preferences_patch_onboarding_persistence_and_standard_switch(
         UpdatePreferencesRequest.model_validate({"cognitive_profile": "tab_support", "x": 1})
 
 
-async def test_micro_duration_5min_allowed_only_in_tab_support(
+async def test_micro_duration_5min_allowed_for_every_profile(
     api_client: AsyncClient,
     rag_repo: InMemoryMemoryRAGRepository,
     frozen_clock: FrozenClock,
 ) -> None:
-    """5-minute duration requires allow_micro_duration / cognitive_profile='tab_support'."""
-    with pytest.raises(ValueError, match="Unsupported session duration"):
-        allocate_session_time(5)
-
-    alloc = allocate_session_time(5, allow_micro_duration=True)
+    """v2 (p11): the 5-minute session is available for every profile."""
+    alloc = allocate_session_time(5)
     assert alloc.duration_minutes == 5
     assert alloc.total_seconds == 300
     assert alloc.warmup_seconds == 60
@@ -291,7 +288,7 @@ async def test_micro_duration_5min_allowed_only_in_tab_support(
     assert alloc.feedback_seconds == 60
     assert alloc.warmup_item_cap == 2
 
-    # Standard user -> HTTP 422 on duration_minutes=5
+    # Standard user -> 5-minute session is accepted (v2)
     std_resp = await api_client.post(
         "/api/v1/sessions",
         json={
@@ -301,8 +298,8 @@ async def test_micro_duration_5min_allowed_only_in_tab_support(
             "modality": "writing",
         },
     )
-    assert std_resp.status_code == 422
-    assert std_resp.json()["error"]["code"] == "MICRO_DURATION_REQUIRES_TAB_SUPPORT"
+    assert std_resp.status_code == 201
+    assert std_resp.json()["time_allocation"]["duration_minutes"] == 5
 
     # Enable tab_support via PATCH /preferences -> 5-minute session succeeds with HTTP 201
     pref = await api_client.patch(
