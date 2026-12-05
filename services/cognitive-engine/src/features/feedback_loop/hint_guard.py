@@ -159,6 +159,12 @@ def build_tab_feedback_note_pt(
     band = cefr_band.strip().upper()
     is_novice = band in {"A1", "A2"}
     if stage == "stage_1_prompt":
+        if energy_mood_state == "low_energy":
+            return (
+                "Tudo bem ir devagar hoje. A pista acima já vem com mais ajuda: use um "
+                "início abaixo e tente ajustar só a parte destacada. Se preferir, você "
+                "pode pedir para ver a resposta."
+            )
         return (
             "Sem pressa nem cronômetro: observe a pista acima, use um início abaixo se "
             "ajudar e tente ajustar a frase do seu jeito."
@@ -175,8 +181,8 @@ def build_tab_feedback_note_pt(
         )
     if energy_mood_state == "low_energy":
         return (
-            "Tudo bem travar nessa estrutura — em modo de baixa energia mostramos o modelo "
-            "diretamente para aliviar a carga. Quando puder, crie uma frase sua com calma."
+            "Tudo bem travar nessa estrutura. Use a Forma Natural acima como apoio e, "
+            "quando puder, crie uma frase sua com calma."
         )
     return (
         "Sem pressa: use a Forma Natural acima como referência e escreva uma frase "

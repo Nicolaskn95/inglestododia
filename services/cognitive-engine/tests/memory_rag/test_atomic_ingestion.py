@@ -243,11 +243,11 @@ async def test_atomic_ingestion_anti_pollution_and_vector_deduplication(
     assert merged_node.recast_shown is False
     assert len(merged_node.context_examples) == 2
 
-    # 4. Abandoned session (< 60s speaking) -> 0 EpisodicSummary inserted, 1 friction event created
-    summaries_before = await rag_repo.list_recent_episodic_summaries(user_id=user_id, limit=20)
-    abandoned_session_id = uuid4()
-    abandoned_payload = SessionEndPayload(
-        session_id=abandoned_session_id,
+    # 4. v2 (Caso 14): a short session (35s) is NOT abandonment — it merges into the
+    # single daily EpisodicSummary and records no friction event.
+    short_session_id = uuid4()
+    short_payload = SessionEndPayload(
+        session_id=short_session_id,
         user_id=user_id,
         modality="speaking",
         session_mode="daily_learning",
@@ -256,14 +256,15 @@ async def test_atomic_ingestion_anti_pollution_and_vector_deduplication(
         word_count=0,
     )
 
-    report_abandoned = await pipeline.ingest_session(abandoned_payload)
-    assert report_abandoned.abandoned is True
-    assert report_abandoned.episodic_summary_saved is False
-    assert report_abandoned.friction_event_recorded is True
+    report_short = await pipeline.ingest_session(short_payload)
+    assert report_short.abandoned is False
+    assert report_short.episodic_summary_saved is True
+    assert report_short.friction_event_recorded is False
 
     summaries_after = await rag_repo.list_recent_episodic_summaries(user_id=user_id, limit=20)
-    assert len(summaries_after) == len(summaries_before)
-    assert all(s.session_id != abandoned_session_id for s in summaries_after)
-    assert len(rag_repo.friction_events) == 1
-    assert rag_repo.friction_events[0].session_id == abandoned_session_id
-    assert rag_repo.friction_events[0].reason == "abandoned_below_threshold"
+    assert len(summaries_after) == 1
+    assert short_session_id in summaries_after[0].session_ids
+    assert len(rag_repo.friction_events) == 0
+
+    # The two errors above the 3/session cap were kept as pending occurrences, not discarded.
+    assert len(await rag_repo.list_pending_occurrences(user_id)) == 2

@@ -118,6 +118,17 @@ async def ensure_indexes(db: AsyncDatabase[dict[str, object]]) -> bool:
         name="episodic_summaries_unique_session_idx",
         unique=True,
     )
+    # v2: exactly one EpisodicSummary per user per local civil day (model p20, p28).
+    await db["episodic_summaries"].create_index(
+        [("user_id", 1), ("local_date", 1)],
+        name="episodic_summaries_unique_daily_idx",
+        unique=True,
+        partialFilterExpression={"local_date": {"$type": "string"}},
+    )
+    await db["pending_occurrences"].create_index(
+        [("user_id", 1), ("created_at", 1)],
+        name="pending_occurrences_lookup_idx",
+    )
     await db["episodic_summaries"].create_index(
         [("user_id", 1), ("is_archived", 1), ("created_at", -1)],
         name="episodic_summaries_recent_idx",
@@ -129,6 +140,10 @@ async def ensure_indexes(db: AsyncDatabase[dict[str, object]]) -> bool:
     await db["affective_friction_events"].create_index(
         [("user_id", 1), ("created_at", -1)],
         name="affective_friction_recent_idx",
+    )
+    await db["explicit_choices"].create_index(
+        [("user_id", 1), ("kind", 1), ("created_at", -1)],
+        name="explicit_choices_lookup_idx",
     )
     await db["noticing_spans"].create_index(
         [("user_id", 1), ("span_id", 1)],

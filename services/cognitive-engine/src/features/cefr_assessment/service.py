@@ -366,8 +366,10 @@ class CefrAssessmentService:
                         "context_examples": examples,
                         "feedback_state": FeedbackState.DETECTED,
                         "attempt_count": 0,
+                        "hint_round": 0,
                         "recast_shown": False,
                         "memory_stage": merged_stage,
+                        "fsrs": existing_unit.fsrs.model_copy(update={"target_reached": False}),
                         "updated_at": now_utc,
                     }
                 )

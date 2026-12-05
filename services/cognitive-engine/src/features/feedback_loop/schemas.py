@@ -1,4 +1,4 @@
-"""Discriminated Pydantic v2 contracts for the 2-step corrective feedback FSM (§1.3)."""
+"""Discriminated Pydantic v2 contracts for the graduated-hint corrective feedback FSM (§1.3)."""
 
 from __future__ import annotations
 
@@ -13,10 +13,13 @@ class FeedbackState(StrEnum):
     """Canonical lifecycle states of an ErrorNode."""
 
     DETECTED = "detected"
-    PROMPTED_ATTEMPT_1 = "prompted_attempt_1"
+    PROMPTED = "prompted"
     RECAST_SHOWN = "recast_shown"
     REFORMULATION_VERIFIED = "reformulation_verified"
     RESOLVED = "resolved"
+
+
+LEGACY_FEEDBACK_STATE_ALIASES: dict[str, str] = {"prompted_attempt_1": "prompted"}
 
 
 class AllowedHintType(StrEnum):
@@ -42,7 +45,7 @@ class ErrorCategory(StrEnum):
 
 
 class Stage1PromptResponse(BaseModel):
-    """Only DTO permitted while attempt_count == 1 (or state == prompted_attempt_1).
+    """Only DTO permitted while state == prompted (any hint round).
 
     target_correction and contrastive_explanation are structurally absent from this schema.
     """
@@ -51,12 +54,15 @@ class Stage1PromptResponse(BaseModel):
 
     stage: Literal["stage_1_prompt"] = "stage_1_prompt"
     error_node_id: UUID
-    feedback_state: Literal[FeedbackState.PROMPTED_ATTEMPT_1] = FeedbackState.PROMPTED_ATTEMPT_1
+    feedback_state: Literal[FeedbackState.PROMPTED] = FeedbackState.PROMPTED
     attempt_count: Literal[1] = 1
+    hint_round: int = Field(default=1, ge=1)
+    max_hint_rounds: int = Field(default=2, ge=1)
     original_span: str
     error_category: str
     hint_type: AllowedHintType
     hint_prompt: str
+    feedback_note: str | None = None
     supportive_note_pt: str | None = None
     word_bank_cues: list[str] = Field(default_factory=list)
 
@@ -78,6 +84,7 @@ class Stage2RecastResponse(BaseModel):
     feedback_note: str | None = None
     supportive_note_pt: str | None = None
     word_bank_cues: list[str] = Field(default_factory=list)
+    explicit_choice_warning: str | None = None
 
 
 class ReformulationVerifiedResponse(BaseModel):
@@ -114,3 +121,11 @@ class SubmitAttemptRequest(BaseModel):
     response_latency_ms: int = Field(default=1500, ge=0)
     hesitation_ratio: float = Field(default=0.0, ge=0.0, le=1.0)
     edit_backtrack_count: int = Field(default=0, ge=0)
+
+
+class ExplicitRevealRequest(BaseModel):
+    """Learner's explicit request to see the corrected form before the last hint round (p12)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    acknowledged_warning: Literal[True]

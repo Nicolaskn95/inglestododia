@@ -98,6 +98,7 @@ def get_feedback_state_machine(
         gemini_client=gemini_client,
         fsrs_service=fsrs_service,
         clock=clock,
+        max_hint_rounds=get_settings().max_hint_rounds,
     )
 
 

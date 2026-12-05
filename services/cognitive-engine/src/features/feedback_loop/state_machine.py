@@ -1,4 +1,10 @@
-"""2-step corrective feedback state machine with 4-layer backend guardrails (§1.1–§1.4)."""
+"""Graduated-hint corrective feedback state machine with 4-layer guardrails (§1.1–§1.4).
+
+v2 (conceptual model p12, p16, p17): hints always come first, from the most implicit to the
+most explicit, over `max_hint_rounds` rounds. The corrected form (recast) is shown only when
+the last round fails or when the learner explicitly asks for it (with a warning). There is
+no direct `detected -> recast_shown` shortcut for any profile.
+"""
 
 from __future__ import annotations
 
@@ -15,6 +21,7 @@ from core.exceptions import (
     UnchangedOrEmptyAttemptError,
 )
 from core.gemini_client import GeminiPort, TabPromptContext
+from features.explicit_choice.policy import ExplicitChoiceKind, warning_for
 from features.feedback_loop.hint_guard import (
     assert_no_target_leak_in_payload,
     build_tab_feedback_note_pt,
@@ -51,11 +58,23 @@ MIN_STAGE2_NOVELTY_RATIO: float = 0.40
 MAX_STAGE2_JACCARD_OVERLAP: float = 0.70
 MIN_STAGE2_TOKEN_COUNT: int = 5
 MIN_STAGE1_TOKEN_COUNT: int = 2
+DEFAULT_MAX_HINT_ROUNDS: int = 2
+
+# Hint ladder from most implicit to most explicit (pedagogy-engine §1.1 v2).
+HINT_LADDER: tuple[AllowedHintType, ...] = (
+    AllowedHintType.CLARIFICATION_REQUEST,
+    AllowedHintType.ELICITATION,
+    AllowedHintType.METALINGUISTIC_CLUE,
+)
 
 ALLOWED_TRANSITIONS: dict[FeedbackState, frozenset[FeedbackState]] = {
-    FeedbackState.DETECTED: frozenset({FeedbackState.PROMPTED_ATTEMPT_1}),
-    FeedbackState.PROMPTED_ATTEMPT_1: frozenset(
-        {FeedbackState.REFORMULATION_VERIFIED, FeedbackState.RECAST_SHOWN}
+    FeedbackState.DETECTED: frozenset({FeedbackState.PROMPTED}),
+    FeedbackState.PROMPTED: frozenset(
+        {
+            FeedbackState.PROMPTED,
+            FeedbackState.REFORMULATION_VERIFIED,
+            FeedbackState.RECAST_SHOWN,
+        }
     ),
     FeedbackState.RECAST_SHOWN: frozenset({FeedbackState.REFORMULATION_VERIFIED}),
     FeedbackState.REFORMULATION_VERIFIED: frozenset(
@@ -98,6 +117,14 @@ def select_hint_type(
     ):
         return AllowedHintType.CLARIFICATION_REQUEST
     return AllowedHintType.METALINGUISTIC_CLUE
+
+
+def next_hint_type(previous: AllowedHintType | None) -> AllowedHintType:
+    """Return the next, more explicit hint type on the ladder (capped at the most explicit)."""
+    if previous is None:
+        return HINT_LADDER[0]
+    index = HINT_LADDER.index(previous)
+    return HINT_LADDER[min(index + 1, len(HINT_LADDER) - 1)]
 
 
 def _safe_contrastive_explanation(unit: LearningUnitDocument) -> str:
@@ -162,7 +189,7 @@ def _safe_supportive_note(
 
 
 class FeedbackStateMachine:
-    """Enforces 2-step corrective feedback (Prompt -> Recast -> Original Reformulation)."""
+    """Enforces hint-first corrective feedback (Hints -> Recast -> Original Reformulation)."""
 
     def __init__(
         self,
@@ -170,11 +197,16 @@ class FeedbackStateMachine:
         gemini_client: GeminiPort,
         fsrs_service: FSRSSchedulerService,
         clock: ClockPort,
+        *,
+        max_hint_rounds: int = DEFAULT_MAX_HINT_ROUNDS,
     ) -> None:
+        if max_hint_rounds < 1:
+            raise ValueError("max_hint_rounds must be >= 1.")
         self._repository: MemoryRAGRepositoryPort = repository
         self._gemini_client: GeminiPort = gemini_client
         self._fsrs_service: FSRSSchedulerService = fsrs_service
         self._clock: ClockPort = clock
+        self.max_hint_rounds: int = max_hint_rounds
         self.hint_leak_intercepted_total: int = 0
 
     @staticmethod
@@ -195,89 +227,14 @@ class FeedbackStateMachine:
             )
         return unit
 
-    async def dispatch_stage1_prompt(
+    async def _generate_safe_hint(
         self,
-        user_id: UUID,
-        error_node_id: UUID,
-        *,
-        modality: Literal["speaking", "writing"] = "writing",
-        allow_gentle_recast: bool = False,
-        supportive_note_pt: str | None = None,
-        word_bank_cues: list[str] | None = None,
-        tab_context: TabPromptContext | None = None,
-    ) -> Stage1PromptResponse | Stage2RecastResponse:
-        """Transition detected -> prompted_attempt_1 (or gentle recast_shown when low_energy)."""
-        unit = await self._require_error_node(user_id, error_node_id)
-        current_state = unit.feedback_state or FeedbackState.DETECTED
+        unit: LearningUnitDocument,
+        hint_type: AllowedHintType,
+        tab_context: TabPromptContext | None,
+    ) -> tuple[str, AllowedHintType]:
+        """Generate a hint through Gemini and pass it through the HintLeakGuard."""
         assert unit.error_category is not None
-        now_utc = self._clock.now_utc()
-
-        if allow_gentle_recast:
-            if current_state != FeedbackState.DETECTED:
-                raise InvalidStateTransitionError(
-                    "Gentle recast can only be dispatched from 'detected' state.",
-                    details={"from_state": current_state.value},
-                )
-            if unit.attempt_count != 0:
-                raise InvalidStateTransitionError(
-                    "Gentle recast can only be dispatched when attempt_count == 0.",
-                    details={"attempt_count": unit.attempt_count},
-                )
-            gentle_explanation = _safe_contrastive_explanation(unit)
-            resolved_note = (
-                supportive_note_pt.strip()
-                if supportive_note_pt and supportive_note_pt.strip()
-                else (
-                    "Tudo bem travar nessa estrutura — aqui está a forma natural para você "
-                    "usar sem pressão. Agora crie uma frase sua com ela no seu ritmo."
-                )
-            )
-            cleaned_cues = [cue.strip() for cue in (word_bank_cues or []) if cue.strip()]
-            updated = await self._repository.atomic_update_feedback_state(
-                user_id=user_id,
-                unit_id=error_node_id,
-                expected_state=FeedbackState.DETECTED,
-                expected_attempt_count=0,
-                updates={
-                    "feedback_state": FeedbackState.RECAST_SHOWN,
-                    "attempt_count": 2,
-                    "recast_shown": True,
-                    "noticed": True,
-                    "contrastive_explanation": gentle_explanation,
-                    "updated_at": now_utc,
-                },
-            )
-            if updated is None:
-                raise InvalidStateTransitionError(
-                    "Concurrent state update prevented gentle recast dispatch.",
-                    details={"error_node_id": str(error_node_id)},
-                )
-            return Stage2RecastResponse(
-                error_node_id=updated.unit_id,
-                attempt_count=2,
-                original_span=updated.original_span,
-                error_category=unit.error_category.value,
-                target_correction=updated.target_correction,
-                contrastive_explanation=gentle_explanation,
-                requires_original_sentence=True,
-                supportive_note_pt=resolved_note,
-                word_bank_cues=cleaned_cues,
-            )
-
-        transition_state(current_state, FeedbackState.PROMPTED_ATTEMPT_1)
-
-        if unit.attempt_count != 0:
-            raise InvalidStateTransitionError(
-                "Stage 1 prompt can only be dispatched when attempt_count == 0.",
-                details={"attempt_count": unit.attempt_count},
-            )
-
-        hint_type = select_hint_type(
-            error_category=unit.error_category,
-            modality=modality,
-            occurrence_count=unit.occurrence_count,
-        )
-
         context_sentence = unit.context_examples[-1] if unit.context_examples else ""
         if tab_context is not None:
             raw_hint = await self._gemini_client.generate_stage1_hint(
@@ -296,7 +253,6 @@ class FeedbackStateMachine:
                 hint_type=hint_type.value,
                 context_sentence=context_sentence,
             )
-
         safe_hint, was_intercepted = sanitize_hint_prompt_with_audit(
             hint_prompt=raw_hint,
             original_span=unit.original_span,
@@ -306,6 +262,46 @@ class FeedbackStateMachine:
         if was_intercepted:
             self.hint_leak_intercepted_total += 1
             hint_type = AllowedHintType.METALINGUISTIC_CLUE
+        return safe_hint, hint_type
+
+    async def dispatch_stage1_prompt(
+        self,
+        user_id: UUID,
+        error_node_id: UUID,
+        *,
+        modality: Literal["speaking", "writing"] = "writing",
+        gentle_support: bool = False,
+        supportive_note_pt: str | None = None,
+        word_bank_cues: list[str] | None = None,
+        tab_context: TabPromptContext | None = None,
+    ) -> Stage1PromptResponse:
+        """Transition detected -> prompted (hint round 1) for every profile.
+
+        `gentle_support` (TAB low-energy days) keeps the hint first but makes it lighter:
+        it starts at the most explicit allowed hint, with supportive note and word bank cues.
+        """
+        unit = await self._require_error_node(user_id, error_node_id)
+        current_state = unit.feedback_state or FeedbackState.DETECTED
+        assert unit.error_category is not None
+        now_utc = self._clock.now_utc()
+
+        transition_state(current_state, FeedbackState.PROMPTED)
+
+        if unit.attempt_count != 0:
+            raise InvalidStateTransitionError(
+                "Hint round 1 can only be dispatched when attempt_count == 0.",
+                details={"attempt_count": unit.attempt_count},
+            )
+
+        if gentle_support:
+            hint_type = HINT_LADDER[-1]
+        else:
+            hint_type = select_hint_type(
+                error_category=unit.error_category,
+                modality=modality,
+                occurrence_count=unit.occurrence_count,
+            )
+        safe_hint, hint_type = await self._generate_safe_hint(unit, hint_type, tab_context)
 
         safe_cues = _filter_safe_word_bank_cues(
             word_bank_cues,
@@ -324,8 +320,9 @@ class FeedbackStateMachine:
             expected_state=FeedbackState.DETECTED,
             expected_attempt_count=0,
             updates={
-                "feedback_state": FeedbackState.PROMPTED_ATTEMPT_1,
+                "feedback_state": FeedbackState.PROMPTED,
                 "attempt_count": 1,
+                "hint_round": 1,
                 "noticed": True,
                 "last_hint_type": hint_type,
                 "last_hint_prompt": safe_hint,
@@ -334,12 +331,14 @@ class FeedbackStateMachine:
         )
         if updated is None:
             raise InvalidStateTransitionError(
-                "Concurrent state update prevented Stage 1 prompt dispatch.",
+                "Concurrent state update prevented hint dispatch.",
                 details={"error_node_id": str(error_node_id)},
             )
 
         response = Stage1PromptResponse(
             error_node_id=updated.unit_id,
+            hint_round=1,
+            max_hint_rounds=self.max_hint_rounds,
             original_span=updated.original_span,
             error_category=unit.error_category.value,
             hint_type=hint_type,
@@ -349,6 +348,106 @@ class FeedbackStateMachine:
         )
         assert_no_target_leak_in_payload(updated.attempt_count, response.model_dump())
         return response
+
+    async def _show_recast(
+        self,
+        *,
+        unit: LearningUnitDocument,
+        user_id: UUID,
+        is_tab: bool,
+        energy_mood_state: str,
+        cefr_band: str,
+        explicit_choice_warning: str | None = None,
+    ) -> Stage2RecastResponse:
+        """Transition prompted -> recast_shown and release the corrected form."""
+        assert unit.error_category is not None
+        transition_state(FeedbackState.PROMPTED, FeedbackState.RECAST_SHOWN)
+        explanation = _safe_contrastive_explanation(unit)
+        updated = await self._repository.atomic_update_feedback_state(
+            user_id=user_id,
+            unit_id=unit.unit_id,
+            expected_state=FeedbackState.PROMPTED,
+            expected_attempt_count=1,
+            updates={
+                "feedback_state": FeedbackState.RECAST_SHOWN,
+                "attempt_count": 2,
+                "recast_shown": True,
+                "contrastive_explanation": explanation,
+                "updated_at": self._clock.now_utc(),
+            },
+        )
+        if updated is None:
+            raise InvalidStateTransitionError(
+                "Concurrent state update during transition to recast_shown."
+            )
+        supportive_note, word_cues = _resolve_stage2_tab_scaffolds(
+            is_tab=is_tab,
+            energy_mood_state=energy_mood_state,
+            cefr_band=cefr_band,
+            error_category=unit.error_category,
+            is_retry=False,
+        )
+        return Stage2RecastResponse(
+            error_node_id=updated.unit_id,
+            attempt_count=2,
+            original_span=updated.original_span,
+            error_category=unit.error_category.value,
+            target_correction=updated.target_correction,
+            contrastive_explanation=explanation,
+            requires_original_sentence=True,
+            supportive_note_pt=supportive_note,
+            word_bank_cues=word_cues,
+            explicit_choice_warning=explicit_choice_warning,
+        )
+
+    async def explicit_reveal(
+        self,
+        user_id: UUID,
+        error_node_id: UUID,
+    ) -> Stage2RecastResponse:
+        """Honor the learner's explicit request to see the answer, with a warning (p12, p16).
+
+        Valid only while the ErrorNode is in `prompted`. The request is recorded in
+        explicit_choices (kind=reveal_answer). Closing the cycle still requires an original
+        sentence, rated Again like any recast.
+        """
+        unit = await self._require_error_node(user_id, error_node_id)
+        current_state = unit.feedback_state or FeedbackState.DETECTED
+        if current_state != FeedbackState.PROMPTED:
+            raise InvalidStateTransitionError(
+                "Explicit reveal is only available while hints are being given.",
+                details={"feedback_state": current_state.value},
+            )
+        profile = await self._repository.get_user_profile(user_id)
+        is_tab = bool(profile and profile.get("cognitive_profile") == "tab_support")
+        cefr_band = str((profile.get("cefr_band") if profile else None) or unit.cefr_band or "B2")
+        energy_mood_state = str(
+            (profile.get("preferred_energy_mood") if profile else None) or "stable"
+        )
+        now_utc = self._clock.now_utc()
+        await self._repository.record_explicit_choice(
+            user_id=user_id,
+            kind=ExplicitChoiceKind.REVEAL_ANSWER.value,
+            created_at=now_utc,
+            context={"error_node_id": str(error_node_id), "hint_round": unit.hint_round},
+        )
+        return await self._show_recast(
+            unit=unit,
+            user_id=user_id,
+            is_tab=is_tab,
+            energy_mood_state=energy_mood_state,
+            cefr_band=cefr_band,
+            explicit_choice_warning=warning_for(ExplicitChoiceKind.REVEAL_ANSWER),
+        )
+
+    async def _next_round_hint(
+        self,
+        unit: LearningUnitDocument,
+        tab_context: TabPromptContext | None,
+    ) -> tuple[AllowedHintType, str]:
+        hint_type = next_hint_type(unit.last_hint_type)
+        safe_hint, hint_type = await self._generate_safe_hint(unit, hint_type, tab_context)
+        return hint_type, safe_hint
 
     async def submit_attempt(
         self,
@@ -382,10 +481,10 @@ class FeedbackStateMachine:
 
         now_utc = self._clock.now_utc()
 
-        if current_state == FeedbackState.PROMPTED_ATTEMPT_1:
+        if current_state == FeedbackState.PROMPTED:
             if unit.attempt_count != 1:
                 raise InvalidStateTransitionError(
-                    "prompted_attempt_1 requires attempt_count == 1.",
+                    "prompted requires attempt_count == 1.",
                     details={"attempt_count": unit.attempt_count},
                 )
             if normalized_submission == normalize_text(unit.original_span):
@@ -411,9 +510,7 @@ class FeedbackStateMachine:
             )
 
             if verification.target_structure_fixed and verification.meaning_coherent:
-                transition_state(
-                    FeedbackState.PROMPTED_ATTEMPT_1, FeedbackState.REFORMULATION_VERIFIED
-                )
+                transition_state(FeedbackState.PROMPTED, FeedbackState.REFORMULATION_VERIFIED)
                 signals = PerformanceSignals(
                     task_measure_type=TaskMeasureType.CR,
                     modality=request.modality,
@@ -441,7 +538,7 @@ class FeedbackStateMachine:
                 updated = await self._repository.atomic_update_feedback_state(
                     user_id=user_id,
                     unit_id=error_node_id,
-                    expected_state=FeedbackState.PROMPTED_ATTEMPT_1,
+                    expected_state=FeedbackState.PROMPTED,
                     expected_attempt_count=1,
                     updates={
                         "feedback_state": FeedbackState.REFORMULATION_VERIFIED,
@@ -464,43 +561,72 @@ class FeedbackStateMachine:
                     fsrs_rating_applied=2,
                 )
 
-            # Stage 1 failed -> transition to Stage 2 Recast (attempt_count = 2)
-            transition_state(FeedbackState.PROMPTED_ATTEMPT_1, FeedbackState.RECAST_SHOWN)
-            explanation = _safe_contrastive_explanation(unit)
-            updated = await self._repository.atomic_update_feedback_state(
-                user_id=user_id,
-                unit_id=error_node_id,
-                expected_state=FeedbackState.PROMPTED_ATTEMPT_1,
-                expected_attempt_count=1,
-                updates={
-                    "feedback_state": FeedbackState.RECAST_SHOWN,
-                    "attempt_count": 2,
-                    "recast_shown": True,
-                    "contrastive_explanation": explanation,
-                    "updated_at": now_utc,
-                },
-            )
-            if updated is None:
-                raise InvalidStateTransitionError(
-                    "Concurrent state update during transition to recast_shown."
+            current_round = max(unit.hint_round, 1)
+            if current_round < self.max_hint_rounds:
+                # Self-repair failed but hint rounds remain: give a more explicit hint.
+                transition_state(FeedbackState.PROMPTED, FeedbackState.PROMPTED)
+                hint_type, safe_hint = await self._next_round_hint(unit, tab_context)
+                next_round = current_round + 1
+                updated = await self._repository.atomic_update_feedback_state(
+                    user_id=user_id,
+                    unit_id=error_node_id,
+                    expected_state=FeedbackState.PROMPTED,
+                    expected_attempt_count=1,
+                    updates={
+                        "hint_round": next_round,
+                        "last_hint_type": hint_type,
+                        "last_hint_prompt": safe_hint,
+                        "updated_at": now_utc,
+                    },
                 )
-            supportive_note, word_cues = _resolve_stage2_tab_scaffolds(
+                if updated is None:
+                    raise InvalidStateTransitionError(
+                        "Concurrent state update during next hint round."
+                    )
+                retry_note = (
+                    verification.feedback_note.strip()
+                    or "Ainda não foi dessa vez. Veja a nova pista e tente de novo."
+                )
+                if leaks_target(retry_note, unit.original_span, unit.target_correction):
+                    retry_note = "Ainda não foi dessa vez. Veja a nova pista e tente de novo."
+                response = Stage1PromptResponse(
+                    error_node_id=updated.unit_id,
+                    hint_round=next_round,
+                    max_hint_rounds=self.max_hint_rounds,
+                    original_span=updated.original_span,
+                    error_category=unit.error_category.value,
+                    hint_type=hint_type,
+                    hint_prompt=safe_hint,
+                    feedback_note=retry_note,
+                    supportive_note_pt=_safe_supportive_note(
+                        build_tab_feedback_note_pt(
+                            energy_mood_state=energy_mood_state,
+                            cefr_band=cefr_band,
+                            stage="stage_1_prompt",
+                        )
+                        if is_tab
+                        else None,
+                        unit.original_span,
+                        unit.target_correction,
+                    ),
+                    word_bank_cues=_filter_safe_word_bank_cues(
+                        build_word_bank_cues(unit.error_category, cefr_band=cefr_band)
+                        if is_tab
+                        else None,
+                        unit.original_span,
+                        unit.target_correction,
+                    ),
+                )
+                assert_no_target_leak_in_payload(1, response.model_dump())
+                return response
+
+            # Last hint round failed -> show the corrected form (recast).
+            return await self._show_recast(
+                unit=unit,
+                user_id=user_id,
                 is_tab=is_tab,
                 energy_mood_state=energy_mood_state,
                 cefr_band=cefr_band,
-                error_category=unit.error_category,
-                is_retry=False,
-            )
-            return Stage2RecastResponse(
-                error_node_id=updated.unit_id,
-                attempt_count=2,
-                original_span=updated.original_span,
-                error_category=unit.error_category.value,
-                target_correction=updated.target_correction,
-                contrastive_explanation=explanation,
-                requires_original_sentence=True,
-                supportive_note_pt=supportive_note,
-                word_bank_cues=word_cues,
             )
 
         if current_state == FeedbackState.RECAST_SHOWN:

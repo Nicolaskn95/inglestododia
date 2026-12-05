@@ -10,7 +10,12 @@ from uuid import UUID, uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-from features.feedback_loop.schemas import AllowedHintType, ErrorCategory, FeedbackState
+from features.feedback_loop.schemas import (
+    LEGACY_FEEDBACK_STATE_ALIASES,
+    AllowedHintType,
+    ErrorCategory,
+    FeedbackState,
+)
 from features.fsrs_scheduler.schemas import FSRSCardState, MemoryStage, MemoryUnitState
 
 
@@ -161,6 +166,7 @@ class LearningUnitDocument(BaseModel):
     attempt_count: int = Field(default=0, ge=0)
     recast_shown: bool = False
     self_repaired: bool = False
+    hint_round: int = Field(default=0, ge=0)
     last_hint_type: AllowedHintType | None = None
     last_hint_prompt: str | None = None
     occurrence_count: int = Field(default=1, ge=1)
@@ -175,6 +181,14 @@ class LearningUnitDocument(BaseModel):
     created_at: datetime
     updated_at: datetime
     last_used_at: datetime | None = None
+
+    @field_validator("feedback_state", mode="before")
+    @classmethod
+    def _migrate_legacy_feedback_state(cls, value: object) -> object:
+        """Map v1 state names (e.g. 'prompted_attempt_1') to their v2 equivalents."""
+        if isinstance(value, str):
+            return LEGACY_FEEDBACK_STATE_ALIASES.get(value, value)
+        return value
 
     @field_validator("created_at", "updated_at")
     @classmethod
@@ -286,23 +300,35 @@ class LearningUnitDocument(BaseModel):
 
 
 class EpisodicSummaryDocument(BaseModel):
-    """Structured per-session episodic summary without literal raw transcripts."""
+    """Structured daily episodic summary without literal raw transcripts.
+
+    v2 (model p20, p28): exactly one per user per local civil day, merging every session
+    of that day (UNIQUE(user_id, local_date)). `session_id` keeps the first session of the day.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
     summary_id: UUID = Field(default_factory=uuid4)
     user_id: UUID
     session_id: UUID
+    local_date: str = ""
+    session_ids: list[UUID] = Field(default_factory=list)
+    session_count: int = Field(default=1, ge=1)
     modality: Literal["speaking", "writing"]
+    modalities: list[Literal["speaking", "writing"]] = Field(default_factory=list)
     genre_pair: str
     topic_tags: list[str] = Field(default_factory=list)
     top_error_categories: list[str] = Field(default_factory=list)
     fluency_metrics: dict[str, float] = Field(default_factory=dict)
     friction_flag: bool = False
+    stable_today: list[str] = Field(default_factory=list)
+    improvement_points: list[str] = Field(default_factory=list, max_length=3)
+    tomorrow_review_plan: str = ""
     is_archived: bool = False
     embedding_text: str = ""
     embedding: list[float] = Field(default_factory=list)
     created_at: datetime
+    updated_at: datetime | None = None
 
     @field_validator("created_at")
     @classmethod
@@ -311,24 +337,39 @@ class EpisodicSummaryDocument(BaseModel):
         assert normalized is not None
         return normalized
 
+    @field_validator("updated_at")
+    @classmethod
+    def _normalize_updated(cls, value: datetime | None) -> datetime | None:
+        return _ensure_utc(value)
+
     def to_mongo_doc(self) -> dict[str, object]:
         """Serialize for MongoDB persistence."""
-        return {
+        doc: dict[str, object] = {
             "_id": str(self.summary_id),
             "summary_id": str(self.summary_id),
             "user_id": str(self.user_id),
             "session_id": str(self.session_id),
+            "session_ids": [str(sid) for sid in self.session_ids],
+            "session_count": self.session_count,
             "modality": self.modality,
+            "modalities": list(self.modalities),
             "genre_pair": self.genre_pair,
             "topic_tags": list(self.topic_tags),
             "top_error_categories": list(self.top_error_categories),
             "fluency_metrics": dict(self.fluency_metrics),
             "friction_flag": self.friction_flag,
+            "stable_today": list(self.stable_today),
+            "improvement_points": list(self.improvement_points),
+            "tomorrow_review_plan": self.tomorrow_review_plan,
             "is_archived": self.is_archived,
             "embedding_text": self.embedding_text,
             "embedding": list(self.embedding),
             "created_at": self.created_at,
+            "updated_at": self.updated_at,
         }
+        if self.local_date:
+            doc["local_date"] = self.local_date
+        return doc
 
     @classmethod
     def from_mongo_doc(cls, doc: Mapping[str, object]) -> EpisodicSummaryDocument:
@@ -429,8 +470,6 @@ class SessionEndPayload(BaseModel):
     pre_recorded_error_categories: list[str] = Field(default_factory=list)
     fluency_metrics: dict[str, float] = Field(default_factory=dict)
     max_new_units_per_day: int | None = Field(default=None, ge=0)
-    min_speaking_duration_sec: float | None = Field(default=None, ge=0.0)
-    min_writing_word_count: int | None = Field(default=None, ge=0)
 
 
 class IngestionReport(BaseModel):
@@ -439,7 +478,7 @@ class IngestionReport(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     session_id: UUID
-    abandoned: bool = False
+    abandoned: bool = False  # v2: always False — leaving early is not abandonment (p11).
     error_nodes_created: int = 0
     error_nodes_merged: int = 0
     error_nodes_discarded: int = 0
@@ -449,7 +488,33 @@ class IngestionReport(BaseModel):
     online_self_repairs_counted: int = 0
     episodic_summary_saved: bool = False
     friction_event_recorded: bool = False
+    pending_occurrences_saved: int = 0
+    pending_occurrences_promoted: int = 0
     discard_reasons: list[str] = Field(default_factory=list)
+
+
+class PendingOccurrenceRecord(BaseModel):
+    """Error occurrence above the session/daily cap, kept without an FSRS card (v2, p15/p23).
+
+    Stored outside the vector index; promoted to an ErrorNode on later days by priority
+    (global > recurring > morphosyntactic) when the daily new-unit budget allows.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    occurrence_id: UUID = Field(default_factory=uuid4)
+    user_id: UUID
+    candidate: IngestionCandidateError
+    user_cefr_band: str = "B2"
+    origin_mode: str = "daily_learning"
+    created_at: datetime
+
+    @field_validator("created_at")
+    @classmethod
+    def _normalize_created(cls, value: datetime) -> datetime:
+        normalized = _ensure_utc(value)
+        assert normalized is not None
+        return normalized
 
 
 class AffectiveFrictionEvent(BaseModel):

@@ -75,6 +75,11 @@ TAB_RECOMMENDED_EXCERPT_CAP: int = 2
 TAB_BREAK_INTERVAL: int = 2
 
 
+MUSIC_CHUNK_NEEDS_OWN_SENTENCE_PT: str = (
+    "A expressão entra na sua memória quando você escrever ou falar uma frase sua com ela."
+)
+
+
 def _ensure_utc(dt: datetime) -> datetime:
     if dt.tzinfo is None:
         return dt.replace(tzinfo=UTC)
@@ -469,8 +474,14 @@ class MusicImmersionService:
         energy_mood: str,
         user_timezone: str,
         now_utc: datetime,
+        own_sentence: str,
     ) -> tuple[UUID | None, str | None]:
-        """Persist target phrase as atomic ActiveChunk <= 150 tokens within FSRS cap."""
+        """Persist target phrase as atomic ActiveChunk <= 150 tokens within FSRS cap.
+
+        v2 (p20, p27): the anchor is ALWAYS the learner's own sentence, never the lyrics.
+        """
+        if not own_sentence.strip():
+            return None, MUSIC_CHUNK_NEEDS_OWN_SENTENCE_PT
         sessions_today = 0
         recent_sessions = await self._rag_repo.list_recent_sessions(user_id=user_id, limit=30)
         today_str = local_date_str(now_utc, user_timezone)
@@ -521,7 +532,7 @@ class MusicImmersionService:
                 f"Limite diário de {daily_cap} novos itens já atingido para proteger retenção.",
             )
 
-        anchor_line = " ".join(line.text for line in excerpt.lines[:2]).strip()[:180]
+        anchor_line = own_sentence.strip()[:180]
         raw_emb_text = (
             f"[chunk:{excerpt.cefr_band}] {excerpt.target.phrase} "
             f"| type: {excerpt.target.type} | anchor: {anchor_line}"
@@ -617,14 +628,10 @@ class MusicImmersionService:
         fsrs_unit_id = prior_attempt.saved_fsrs_unit_id if prior_attempt else None
         fsrs_skipped_reason: str | None = None
         if request.save_to_fsrs and is_correct and fsrs_unit_id is None:
-            fsrs_unit_id, fsrs_skipped_reason = await self._maybe_save_chunk_to_fsrs(
-                user_id=user_id,
-                excerpt=excerpt,
-                is_tab=is_tab,
-                energy_mood=energy_mood,
-                user_timezone=timezone,
-                now_utc=now_utc,
-            )
+            # v2: recognizing the phrase (multiple choice) is a step, not a unit. The
+            # Expression is registered only from the learner's own sentence (practice step).
+            fsrs_skipped_reason = MUSIC_CHUNK_NEEDS_OWN_SENTENCE_PT
+        _ = energy_mood
 
         attempt_record = MusicAttemptRecord(
             attempt_id=prior_attempt.attempt_id if prior_attempt else uuid4(),
@@ -769,7 +776,25 @@ class MusicImmersionService:
             updated_gam = current_gam
 
         linked_unit_id = prior.saved_fsrs_unit_id if prior else None
-        if linked_unit_id is not None and not already_practiced and request.mode == "written":
+        if linked_unit_id is None and request.mode == "written" and accepted:
+            # v2: the learner's own sentence is what creates the Expression (ActiveChunk).
+            _cefr, _tz, _tab, energy_mood = await self._resolve_user_context(
+                user_id=user_id,
+                default_cefr_band=default_cefr_band,
+                default_timezone=default_timezone,
+            )
+            linked_unit_id, _skipped = await self._maybe_save_chunk_to_fsrs(
+                user_id=user_id,
+                excerpt=excerpt,
+                is_tab=is_tab,
+                energy_mood=energy_mood,
+                user_timezone=timezone,
+                now_utc=now_utc,
+                own_sentence=sentence_to_save,
+            )
+            if prior is not None and linked_unit_id is not None:
+                prior = prior.model_copy(update={"saved_fsrs_unit_id": linked_unit_id})
+        elif linked_unit_id is not None and not already_practiced and request.mode == "written":
             unit = await self._rag_repo.get_learning_unit(user_id, linked_unit_id)
             if unit is not None:
                 signals = PerformanceSignals(

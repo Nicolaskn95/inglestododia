@@ -12,6 +12,7 @@ from uuid import UUID, uuid4
 from fsrs import Rating
 
 from core.clock import ClockPort
+from core.config import get_settings
 from core.embeddings import EmbeddingPort
 from core.exceptions import (
     CognitiveEngineError,
@@ -65,10 +66,12 @@ from features.memory_rag.repository import MemoryRAGRepositoryPort, compute_unit
 from features.memory_rag.schemas import (
     HighlightStyle,
     IngestionCandidateChunk,
+    IngestionCandidateError,
     LearningUnitDocument,
     NoticingAnnotationBatch,
     NoticingSpan,
     NoticingSpanRecord,
+    PendingOccurrenceRecord,
     SalienceLevel,
     SessionEndPayload,
     UnitType,
@@ -375,7 +378,7 @@ class SessionOrchestrationService:
         error_node_id: UUID,
         error_category: ErrorCategory,
         modality: Literal["speaking", "writing"],
-    ) -> Stage1PromptResponse | Stage2RecastResponse:
+    ) -> Stage1PromptResponse:
         if session_doc.cognitive_profile != "tab_support":
             return await self._feedback_state_machine.dispatch_stage1_prompt(
                 user_id=user_id,
@@ -387,7 +390,7 @@ class SessionOrchestrationService:
             if session_doc.tab_adaptations is not None
             else session_doc.production_scenario.cefr_target
         )
-        allow_gentle_recast, supportive_note_pt, word_bank_cues = build_tab_feedback_scaffolds(
+        gentle_support, supportive_note_pt, word_bank_cues = build_tab_feedback_scaffolds(
             error_category=error_category,
             energy_mood_state=session_doc.energy_mood_state,
             cefr_band=session_cefr,
@@ -400,7 +403,7 @@ class SessionOrchestrationService:
             user_id=user_id,
             error_node_id=error_node_id,
             modality=modality,
-            allow_gentle_recast=allow_gentle_recast,
+            gentle_support=gentle_support,
             supportive_note_pt=supportive_note_pt,
             word_bank_cues=word_bank_cues,
             tab_context=tab_context,
@@ -868,7 +871,7 @@ class SessionOrchestrationService:
         )
         mood_state = session_doc.energy_mood_state if session_doc else "stable"
 
-        if state == FeedbackState.PROMPTED_ATTEMPT_1 and unit.attempt_count == 1:
+        if state == FeedbackState.PROMPTED and unit.attempt_count == 1:
             stage1_cues = (
                 filter_safe_word_bank_cues(
                     build_word_bank_cues(cat_enum, cefr_band=cefr_band),
@@ -889,6 +892,8 @@ class SessionOrchestrationService:
             )
             response = Stage1PromptResponse(
                 error_node_id=unit.unit_id,
+                hint_round=max(1, unit.hint_round),
+                max_hint_rounds=max(1, unit.hint_round, get_settings().max_hint_rounds),
                 original_span=unit.original_span,
                 error_category=cat_value,
                 hint_type=unit.last_hint_type or AllowedHintType.METALINGUISTIC_CLUE,
@@ -1153,6 +1158,7 @@ class SessionOrchestrationService:
                     update={
                         "feedback_state": FeedbackState.DETECTED,
                         "attempt_count": 0,
+                        "hint_round": 0,
                         "recast_shown": False,
                         "noticed": True,
                         "updated_at": now_utc,
@@ -1466,6 +1472,30 @@ class SessionOrchestrationService:
             )
         )
         selected_candidates = evaluated_candidates[:MAX_ERROR_NODES_PER_SESSION]
+        # v2 (p15, p23): errors above the session cap are kept as pending occurrences
+        # (no FSRS card) and enter on later days by priority — never discarded.
+        for overflow in evaluated_candidates[MAX_ERROR_NODES_PER_SESSION:]:
+            await self._repository.save_pending_occurrence(
+                PendingOccurrenceRecord(
+                    user_id=user_id,
+                    candidate=IngestionCandidateError(
+                        original_span=overflow.item.original_span.strip(),
+                        target_correction=overflow.item.target_correction.strip(),
+                        error_category=overflow.item.error_category,
+                        normalized_pattern=overflow.item.normalized_pattern,
+                        abstract_rule=overflow.item.abstract_rule,
+                        contrastive_explanation=overflow.item.contrastive_explanation,
+                        context_example=overflow.item.original_span.strip(),
+                        severity=overflow.item.severity,
+                        is_recurring=overflow.is_recurring,
+                        asr_confidence=overflow.item.asr_confidence,
+                        salience_level=overflow.item.salience_level,
+                    ),
+                    user_cefr_band=session_doc.cefr_band,
+                    origin_mode=session_doc.session_mode.value,
+                    created_at=now_utc,
+                )
+            )
 
         dispatched_errors: list[DispatchedErrorPair] = []
         for candidate in selected_candidates:
@@ -1500,8 +1530,11 @@ class SessionOrchestrationService:
                         "noticed": True,
                         "feedback_state": FeedbackState.DETECTED,
                         "attempt_count": 0,
+                        "hint_round": 0,
                         "recast_shown": False,
                         "memory_stage": merged_stage,
+                        # v2: a recurrence also reopens units that left review (target_reached).
+                        "fsrs": existing_unit.fsrs.model_copy(update={"target_reached": False}),
                         "updated_at": now_utc,
                     }
                 )
@@ -1764,12 +1797,6 @@ class SessionOrchestrationService:
         )
 
         is_tab_session = session_doc.cognitive_profile == "tab_support"
-        is_novice_tab = is_tab_session and session_doc.cefr_band.upper() in {"A1", "A2"}
-        is_gentle_tab = is_tab_session and (
-            session_doc.time_allocation.duration_minutes == 5
-            or session_doc.energy_mood_state == "low_energy"
-            or is_novice_tab
-        )
         tab_daily_cap = (
             session_doc.tab_adaptations.max_new_units_today
             if (is_tab_session and session_doc.tab_adaptations is not None)
@@ -1801,15 +1828,12 @@ class SessionOrchestrationService:
                 "backtrack_count": float(session_doc.recorded_backtracks),
             },
             max_new_units_per_day=tab_daily_cap,
-            min_speaking_duration_sec=(
-                15.0 if is_novice_tab else (20.0 if is_gentle_tab else None)
-            ),
-            min_writing_word_count=20 if is_novice_tab else (35 if is_gentle_tab else None),
         )
         ingestion_report = await self._ingestion_pipeline.ingest_session(end_payload)
-        final_status: Literal["completed", "abandoned"] = (
-            "abandoned" if (ingestion_report.abandoned or request.force_early_exit) else "completed"
-        )
+        # v2 (p11): leaving before the estimated time is not abandonment; what was practiced
+        # counts. `force_early_exit` is accepted for compatibility but no longer penalizes.
+        _ = request.force_early_exit
+        final_status: Literal["completed", "abandoned"] = "completed"
 
         # (a) Structures that migrated to stable procedural memory today
         all_units = await self._repository.list_learning_units(user_id)
@@ -1892,6 +1916,15 @@ class SessionOrchestrationService:
             completed_at=now_utc,
         )
 
+        await self._enrich_daily_summary(
+            user_id=user_id,
+            now_utc=now_utc,
+            user_timezone=user_timezone,
+            migrated_units=migrated_units,
+            improvement_points=improvement_points,
+            tomorrows_plan=tomorrows_plan,
+        )
+
         updated_session = session_doc.model_copy(
             update={
                 "status": final_status,
@@ -1905,6 +1938,48 @@ class SessionOrchestrationService:
         )
         await self._repository.save_session(updated_session.model_dump(mode="json"))
         return summary
+
+    async def _enrich_daily_summary(
+        self,
+        *,
+        user_id: UUID,
+        now_utc: datetime,
+        user_timezone: str,
+        migrated_units: list[MigratedUnitDTO],
+        improvement_points: list[ImprovementPointDTO],
+        tomorrows_plan: TomorrowsFsrsPlanDTO,
+    ) -> None:
+        """Fold what became stable, 1–3 improvement points and tomorrow's plan into the
+        single daily EpisodicSummary (v2, p28). Never includes target_correction of errors
+        still in hint rounds: improvement points are already leak-guarded upstream.
+        """
+        local_date = local_date_str(now_utc, user_timezone)
+        daily = await self._repository.get_episodic_summary_for_date(
+            user_id=user_id, local_date=local_date
+        )
+        if daily is None:
+            return
+        stable_today = list(daily.stable_today)
+        for unit in migrated_units:
+            if unit.canonical_text not in stable_today:
+                stable_today.append(unit.canonical_text)
+        points = [point.title for point in improvement_points][:3]
+        plan = (
+            f"{tomorrows_plan.due_tomorrow_count} revisões "
+            f"(~{max(1, round(tomorrows_plan.estimated_duration_seconds / 60))} min)"
+            if tomorrows_plan.due_tomorrow_count
+            else "Sem revisões marcadas para amanhã"
+        )
+        await self._repository.upsert_episodic_summary(
+            daily.model_copy(
+                update={
+                    "stable_today": stable_today,
+                    "improvement_points": points,
+                    "tomorrow_review_plan": plan,
+                    "updated_at": now_utc,
+                }
+            )
+        )
 
     async def get_session_summary(
         self,

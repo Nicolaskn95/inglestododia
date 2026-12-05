@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 from core.config import Settings
 from core.embeddings import DeterministicHashEmbeddingProvider
+from core.exceptions import InvalidStateTransitionError
 from core.gemini_client import (
     AttemptVerificationResult,
     GeminiDetectedChunkItem,
@@ -340,7 +341,7 @@ async def test_micro_duration_5min_allowed_only_in_tab_support(
         "min_words": 45,
         "max_words": 70,
     }
-    assert body["tab_adaptations"]["allow_gentle_recast"] is True
+    assert body["tab_adaptations"]["gentle_hint_support"] is True
     assert body["tab_adaptations"]["single_channel_recommended"] is True
     assert body["tab_adaptations"]["break_checkpoint_after_sec"] is None
 
@@ -484,7 +485,7 @@ def test_single_category_blocking_semantic_clusters_and_sentence_starters() -> N
     assert len(blocked_out) == 2
     assert dto.single_category_focus == "verb_tense"
     assert dto.break_checkpoint_after_sec == 900
-    assert dto.allow_gentle_recast is False
+    assert dto.gentle_hint_support is False
     assert dto.pacing_guard_active is False
     assert dto.max_new_units_today == 4
 
@@ -604,7 +605,7 @@ async def test_fsrs_latency_exemption_unit_and_warmup_http(
     assert warmup_resp.json()["fsrs_rating_applied"] == 3
 
 
-async def test_conditional_feedback_stable_vs_low_energy_gentle_recast(
+async def test_tab_low_energy_keeps_hint_first_and_explicit_reveal(
     api_client: AsyncClient,
     rag_repo: InMemoryMemoryRAGRepository,
     frozen_clock: FrozenClock,
@@ -612,11 +613,11 @@ async def test_conditional_feedback_stable_vs_low_energy_gentle_recast(
     fsrs_adapter: PyFSRSSchedulerAdapter,
     test_settings: Settings,
 ) -> None:
-    """Stable/accelerated TAB keep strict Stage 1 leak guard; low_energy offers gentle recast."""
+    """Casos 12 & 13 (v2): hint first for every TAB mood; the answer only on explicit request."""
     now_utc = frozen_clock.now_utc()
     user_id = uuid4()
 
-    # 1. Unit test FeedbackStateMachine in stable TAB mode (allow_gentle_recast=False)
+    # 1. Unit test FeedbackStateMachine in stable TAB mode
     err_stable = LearningUnitDocument(
         user_id=user_id,
         unit_type=UnitType.ERROR_NODE,
@@ -654,7 +655,6 @@ async def test_conditional_feedback_stable_vs_low_energy_gentle_recast(
     stage1 = await fsm.dispatch_stage1_prompt(
         user_id,
         err_stable.unit_id,
-        allow_gentle_recast=False,
         supportive_note_pt="Sem pressa: tente ajustar o tempo verbal.",
         word_bank_cues=["worked", "have", "since + start point", "last year"],
         tab_context=TabPromptContext(enabled=True, energy_mood_state="stable"),
@@ -726,8 +726,8 @@ async def test_conditional_feedback_stable_vs_low_energy_gentle_recast(
     assert "went" not in stable_node["hint_prompt"].lower()
     assert stable_node["supportive_note_pt"] is not None
 
-    # 2b. Low-energy session -> gentle recast shown directly (RECAST_SHOWN, attempt_count=2),
-    # while STILL requiring original reformulation to verify!
+    # 2b. Low-energy session -> still hint first (v2, p16), lighter: most explicit hint,
+    # supportive note and word bank, never the corrected form.
     low_sess = await api_client.post(
         "/api/v1/sessions",
         json={
@@ -772,22 +772,49 @@ async def test_conditional_feedback_stable_vs_low_energy_gentle_recast(
         },
     )
     assert low_turn.status_code == 200
-    low_node = low_turn.json()["pending_error_nodes"][0]
-    assert low_node["stage"] == "stage_2_recast"
-    assert low_node["feedback_state"] == "recast_shown"
-    assert low_node["attempt_count"] == 2
-    assert low_node["target_correction"] == "responsible for the weekly report"
-    assert low_node["requires_original_sentence"] is True
-    assert low_node["supportive_note_pt"] is not None
+    low_hint = low_turn.json()["pending_error_nodes"][0]
+    assert low_hint["stage"] == "stage_1_prompt"
+    assert low_hint["feedback_state"] == "prompted"
+    assert low_hint["hint_type"] == AllowedHintType.METALINGUISTIC_CLUE.value
+    assert "target_correction" not in low_hint
+    assert low_hint["supportive_note_pt"] is not None
+    assert low_hint["word_bank_cues"]
 
     persisted_low = await rag_repo.get_learning_unit(
         test_settings.default_user_id,
-        UUID(low_node["error_node_id"]),
+        UUID(low_hint["error_node_id"]),
     )
     assert persisted_low is not None
-    assert persisted_low.feedback_state == FeedbackState.RECAST_SHOWN
-    assert persisted_low.recast_shown is True
-    assert persisted_low.attempt_count == 2
+    assert persisted_low.feedback_state == FeedbackState.PROMPTED
+    assert persisted_low.recast_shown is False
+
+    # The direct detected -> recast_shown shortcut is forbidden for every profile.
+    with pytest.raises(InvalidStateTransitionError):
+        FeedbackStateMachine.transition_state(FeedbackState.DETECTED, FeedbackState.RECAST_SHOWN)
+
+    # 3. Explicit reveal without acknowledging the warning -> 422
+    no_ack = await api_client.post(
+        f"/api/v1/feedback/{low_hint['error_node_id']}/explicit-reveal",
+        json={},
+    )
+    assert no_ack.status_code == 422
+
+    # Explicit reveal with acknowledged warning -> recast + warning + explicit_choices record
+    reveal = await api_client.post(
+        f"/api/v1/feedback/{low_hint['error_node_id']}/explicit-reveal",
+        json={"acknowledged_warning": True},
+    )
+    assert reveal.status_code == 200
+    low_node = reveal.json()
+    assert low_node["stage"] == "stage_2_recast"
+    assert low_node["feedback_state"] == "recast_shown"
+    assert low_node["target_correction"] == "responsible for the weekly report"
+    assert low_node["requires_original_sentence"] is True
+    assert low_node["explicit_choice_warning"]
+    choices = await rag_repo.list_explicit_choices(
+        user_id=test_settings.default_user_id, kind="reveal_answer"
+    )
+    assert len(choices) == 1
 
     # Verbatim copy still blocked -> stays in recast_shown
     copy_attempt = await api_client.post(
@@ -817,6 +844,8 @@ async def test_conditional_feedback_stable_vs_low_energy_gentle_recast(
     assert novel_attempt.status_code == 200
     assert novel_attempt.json()["stage"] == "verified"
     assert novel_attempt.json()["feedback_state"] == "reformulation_verified"
+    # Revealed answer closes with Rating.Again, like any recast.
+    assert novel_attempt.json()["fsrs_rating_applied"] == 1
 
 
 def test_compassionate_streak_grace_days_1_to_3_preserved_4_plus_reset() -> None:
@@ -902,7 +931,7 @@ async def test_pacing_guard_blocks_new_units_in_accelerated_mood_and_2plus_sessi
     acc_body = acc_sess.json()
     assert acc_body["tab_adaptations"]["pacing_guard_active"] is True
     assert acc_body["tab_adaptations"]["max_new_units_today"] == 0
-    assert acc_body["tab_adaptations"]["allow_gentle_recast"] is False
+    assert acc_body["tab_adaptations"]["gentle_hint_support"] is False
     assert acc_body["production_scenario"]["target_count"] == 0
 
     acc_id = acc_body["session_id"]

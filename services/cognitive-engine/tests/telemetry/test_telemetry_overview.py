@@ -74,7 +74,7 @@ async def test_telemetry_overview_aggregates_migration_gaps_and_14d_volume(
         error_category=ErrorCategory.VERB_TENSE,
         salience_level=SalienceLevel.SALIENT,
         noticed=True,
-        feedback_state=FeedbackState.PROMPTED_ATTEMPT_1,
+        feedback_state=FeedbackState.PROMPTED,
         attempt_count=1,
         occurrence_count=4,
         memory_stage=MemoryStage.DECLARATIVE,

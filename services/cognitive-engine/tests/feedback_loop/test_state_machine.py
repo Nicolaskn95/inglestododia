@@ -1,4 +1,4 @@
-"""Deterministic tests for the 2-step corrective feedback FSM and leak guard (Casos 1 & 2)."""
+"""Deterministic tests for the hint-first corrective feedback FSM and leak guard (Casos 1 & 2)."""
 
 from __future__ import annotations
 
@@ -82,13 +82,13 @@ async def test_feedback_stage1_withholds_target_correction_and_blocks_leak(
     # 1. Dispatch Stage 1 prompt -> detected -> prompted_attempt_1, attempt_count == 1
     stage1_response = await fsm.dispatch_stage1_prompt(user_id, error_node.unit_id)
     assert isinstance(stage1_response, Stage1PromptResponse)
-    assert stage1_response.feedback_state == FeedbackState.PROMPTED_ATTEMPT_1
+    assert stage1_response.feedback_state == FeedbackState.PROMPTED
     assert stage1_response.attempt_count == 1
     assert fsm.hint_leak_intercepted_total == 1
 
     persisted_after_dispatch = await rag_repo.get_learning_unit(user_id, error_node.unit_id)
     assert persisted_after_dispatch is not None
-    assert persisted_after_dispatch.feedback_state == FeedbackState.PROMPTED_ATTEMPT_1
+    assert persisted_after_dispatch.feedback_state == FeedbackState.PROMPTED
     assert persisted_after_dispatch.attempt_count == 1
 
     # 2. Serialized payload structurally excludes target_correction and contrastive_explanation
@@ -120,7 +120,7 @@ async def test_feedback_stage1_withholds_target_correction_and_blocks_leak(
         persisted_after_reject = await rag_repo.get_learning_unit(user_id, error_node.unit_id)
         assert persisted_after_reject is not None
         assert persisted_after_reject.attempt_count == 1
-        assert persisted_after_reject.feedback_state == FeedbackState.PROMPTED_ATTEMPT_1
+        assert persisted_after_reject.feedback_state == FeedbackState.PROMPTED
 
 
 async def test_error_node_cannot_resolve_from_recast_without_original_reformulation(
@@ -146,7 +146,7 @@ async def test_error_node_cannot_resolve_from_recast_without_original_reformulat
         ),
         error_category=ErrorCategory.VERB_TENSE,
         noticed=True,
-        feedback_state=FeedbackState.PROMPTED_ATTEMPT_1,
+        feedback_state=FeedbackState.PROMPTED,
         attempt_count=1,
         last_hint_type=AllowedHintType.METALINGUISTIC_CLUE,
         last_hint_prompt=(
@@ -186,9 +186,10 @@ async def test_error_node_cannot_resolve_from_recast_without_original_reformulat
         gemini_client=gemini_stub,
         fsrs_service=fsrs_service,
         clock=clock,
+        max_hint_rounds=1,
     )
 
-    # 1. Failing attempt 1 -> transitions to recast_shown, attempt_count == 2, unlocks target
+    # 1. Failing attempt on the last (only) hint round -> transitions to recast_shown, attempt_count == 2, unlocks target
     recast_response = await fsm.submit_attempt(
         user_id,
         error_node.unit_id,
@@ -209,7 +210,7 @@ async def test_error_node_cannot_resolve_from_recast_without_original_reformulat
         FeedbackStateMachine.transition_state(FeedbackState.DETECTED, FeedbackState.RECAST_SHOWN)
     with pytest.raises(InvalidStateTransitionError):
         FeedbackStateMachine.transition_state(
-            FeedbackState.PROMPTED_ATTEMPT_1, FeedbackState.RESOLVED
+            FeedbackState.PROMPTED, FeedbackState.RESOLVED
         )
 
     # 3. Near-literal copy -> fails anti-copy guard, stays in recast_shown (attempt_count == 3)
