@@ -180,6 +180,8 @@ export function SessionShell({
     useState<DailyDiagnosticSummaryResponse | null>(null);
   const [isCompletingSession, setIsCompletingSession] = useState<boolean>(false);
   const [completeError, setCompleteError] = useState<string | null>(null);
+  // v2 (p5, p13): speech invitation state; declining has no effect on progress.
+  const [nudgeAnswer, setNudgeAnswer] = useState<string | null>(null);
 
   // Silent cognitive timing/backtrack refs for the active warmup item
   const warmupItemShownAtRef = useRef<number>(Date.now());
@@ -358,6 +360,18 @@ export function SessionShell({
       completedWarmupIds.length,
       session,
     ],
+  );
+
+  const handleSpeechNudgeAnswer = useCallback(
+    async (accepted: boolean) => {
+      try {
+        const res = await client.answerSpeechNudge(accepted);
+        setNudgeAnswer(res?.message_pt ?? (accepted ? "Boa!" : "Tudo bem."));
+      } catch {
+        setNudgeAnswer(accepted ? "Boa!" : "Tudo bem, sem problema.");
+      }
+    },
+    [client],
   );
 
   const handleExit = useCallback(() => {
@@ -756,6 +770,46 @@ export function SessionShell({
           >
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-brand-amber" aria-hidden="true" />
             <span>{session.explicit_choice_warning}</span>
+          </div>
+        )}
+        {session.returning_after_absence && session.welcome_back_message_pt && diagnosticSummary === null && (
+          <div
+            role="note"
+            data-testid="welcome-back-banner"
+            className="rounded-2xl border-2 border-brand-emerald/40 bg-brand-emerald-soft/60 px-4 py-3 text-sm font-semibold text-[#2B6B00]"
+          >
+            {session.welcome_back_message_pt}
+          </div>
+        )}
+        {session.speech_nudge && diagnosticSummary === null && (
+          <div
+            data-testid={`speech-nudge-${session.speech_nudge.kind}`}
+            className="space-y-2 rounded-2xl border-2 border-brand-cobalt/30 bg-brand-cobalt-soft/40 px-4 py-3 text-sm font-semibold text-ink-primary"
+          >
+            <p>{session.speech_nudge.message_pt}</p>
+            {session.speech_nudge.kind === "invite" &&
+              (nudgeAnswer === null ? (
+                <div className="flex flex-wrap gap-2">
+                  <TactileButton
+                    size="sm"
+                    variant="cobalt"
+                    data-testid="speech-nudge-accept"
+                    onClick={() => void handleSpeechNudgeAnswer(true)}
+                  >
+                    Vou falar
+                  </TactileButton>
+                  <TactileButton
+                    size="sm"
+                    variant="ghost"
+                    data-testid="speech-nudge-decline"
+                    onClick={() => void handleSpeechNudgeAnswer(false)}
+                  >
+                    Agora não
+                  </TactileButton>
+                </div>
+              ) : (
+                <p className="text-xs text-ink-secondary">{nudgeAnswer}</p>
+              ))}
           </div>
         )}
         {diagnosticSummary !== null ? (

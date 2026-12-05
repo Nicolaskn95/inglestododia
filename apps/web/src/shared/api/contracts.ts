@@ -72,7 +72,8 @@ export type SessionStatus =
   | "completed"
   | "abandoned";
 
-export type CefrBand = "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
+/** v2 (p7, p25): the scale starts at the absolute beginner (pre_A1). */
+export type CefrBand = "pre_A1" | "A1" | "A2" | "B1" | "B2" | "C1" | "C2";
 
 export type CalibrationMode = "normal" | "downshift";
 
@@ -142,6 +143,8 @@ export interface CreateSessionRequest {
   readonly session_type?: SessionType;
   readonly rehearsal_spec?: RehearsalSpec | null;
   readonly explicit_intensity_choice?: boolean;
+  /** v2 (p12): more new content than today's default (after an absence, calm days). */
+  readonly explicit_more_new_units?: boolean;
 }
 
 export interface GamificationSnapshot {
@@ -315,6 +318,11 @@ export interface SessionBootstrapResponse {
   readonly rehearsal_spec?: RehearsalSpec | null;
   /** v2 (p12): short warning when an explicit choice overrides an evidence default. */
   readonly explicit_choice_warning?: string | null;
+  /** v2 (p5, p13): one short speaking invitation, or a reconnection message. */
+  readonly speech_nudge?: SpeechNudgeDTO | null;
+  /** v2 (p6): first session after an absence beyond the margin is consolidation only. */
+  readonly returning_after_absence?: boolean;
+  readonly welcome_back_message_pt?: string | null;
 }
 
 /**
@@ -832,6 +840,8 @@ export interface MusicAttemptResponse {
   readonly xp_awarded: number;
   readonly fsrs_unit_id: string | null;
   readonly fsrs_skipped_reason: string | null;
+  /** v2 (p12): false when the learner chose "multiple choice only". */
+  readonly practice_invited?: boolean;
   readonly gamification: GamificationSnapshot;
 }
 
@@ -847,4 +857,85 @@ export interface MusicPracticeResponse {
   readonly xp_awarded: number;
   readonly fsrs_unit_id: string | null;
   readonly gamification: GamificationSnapshot;
+}
+
+
+/* -------------------------------------------------------------------------- */
+/* v2 Learner profile (pedagogy-engine §7.2-§7.4)                              */
+/* -------------------------------------------------------------------------- */
+
+export type GoalStatus = "active" | "achieved" | "changed";
+export type GoalCheckReason = "target_date_passed" | "inactivity" | "achievement_mention";
+
+export interface SpeechNudgeDTO {
+  readonly kind: "invite" | "reconnection";
+  readonly message_pt: string;
+  readonly task_pt?: string | null;
+}
+
+export interface PersonalGoal {
+  readonly goal_id: string;
+  readonly description: string;
+  readonly target_date: string | null;
+  readonly status: GoalStatus;
+  readonly created_at: string;
+  readonly closed_at: string | null;
+}
+
+export interface GoalCheckPrompt {
+  readonly reason: GoalCheckReason;
+  readonly message_pt: string;
+}
+
+export interface LevelChangeProposal {
+  readonly proposal_id: string;
+  readonly from_level: CefrBand;
+  readonly to_level: CefrBand;
+  readonly direction: "up" | "down";
+  readonly signal: number;
+  readonly evidence_count: number;
+  readonly status: "pending" | "accepted" | "declined";
+  readonly created_at: string;
+  readonly responded_at: string | null;
+}
+
+export interface LearnerPreferences {
+  readonly multiple_choice_only: boolean;
+  readonly adaptations_disabled: boolean;
+  readonly last_reminded_at?: string | null;
+}
+
+export interface LearnerProfileResponse {
+  readonly cefr_band: CefrBand | null;
+  readonly motivations: readonly string[];
+  readonly motivation_prompt_due: boolean;
+  readonly personal_goal: PersonalGoal | null;
+  readonly goal_history: readonly PersonalGoal[];
+  readonly goal_check: GoalCheckPrompt | null;
+  readonly level_change_proposal: LevelChangeProposal | null;
+  readonly preferences: LearnerPreferences;
+  readonly preference_reminder_pt: string | null;
+  readonly explicit_choice_warning: string | null;
+}
+
+export interface SetGoalRequest {
+  readonly description: string;
+  readonly target_date?: string | null;
+}
+
+export interface GoalCheckAnswerRequest {
+  readonly status: GoalStatus;
+  readonly new_target_date?: string | null;
+}
+
+export interface UpdateLearnerPreferencesRequest {
+  readonly multiple_choice_only?: boolean;
+  readonly adaptations_disabled?: boolean;
+}
+
+export interface SpeechNudgeAnswerResponse {
+  readonly accepted: boolean;
+  readonly consecutive_refusals: number;
+  readonly cooldown_until: string | null;
+  readonly message_pt: string;
 }

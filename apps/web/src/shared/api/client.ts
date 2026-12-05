@@ -32,6 +32,12 @@ import type {
   SessionBootstrapResponse,
   SkipCefrOnboardingRequest,
   Stage2RecastResponse,
+  CefrBand,
+  GoalCheckAnswerRequest,
+  LearnerProfileResponse,
+  SetGoalRequest,
+  SpeechNudgeAnswerResponse,
+  UpdateLearnerPreferencesRequest,
   SubmitFeedbackAttemptRequest,
   TelemetryOverviewResponse,
   TtsSynthesizeRequest,
@@ -167,6 +173,41 @@ export interface ApiClientPort {
     sessionId: string,
     options?: Pick<ApiRequestOptions, "signal">,
   ): Promise<SessionBootstrapResponse>;
+  /** v2 learner profile (§7.2-§7.4): motivations, goal, level, preferences, nudges. */
+  fetchLearnerProfile(
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<LearnerProfileResponse>;
+  updateMotivations(
+    motivations: readonly string[],
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<LearnerProfileResponse>;
+  skipMotivations(
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<LearnerProfileResponse>;
+  setPersonalGoal(
+    req: SetGoalRequest,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<LearnerProfileResponse>;
+  answerGoalCheck(
+    req: GoalCheckAnswerRequest,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<LearnerProfileResponse>;
+  answerLevelProposal(
+    accept: boolean,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<LearnerProfileResponse>;
+  setLearnerLevel(
+    cefrBand: CefrBand,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<LearnerProfileResponse>;
+  updateLearnerPreferences(
+    req: UpdateLearnerPreferencesRequest,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<LearnerProfileResponse>;
+  answerSpeechNudge(
+    accepted: boolean,
+    options?: Pick<ApiRequestOptions, "signal">,
+  ): Promise<SpeechNudgeAnswerResponse>;
   completeSession(
     sessionId: string,
     req?: CompleteSessionRequest,
@@ -642,6 +683,69 @@ export function createApiClient(config?: ApiClientConfig): ApiClientPort {
       return requestJson<SessionBootstrapResponse>(
         `/api/v1/sessions/${encodedSessionId}/rehearsal/finish`,
         { method: "POST" },
+        { ...config, signal: options?.signal },
+      );
+    },
+    fetchLearnerProfile(options) {
+      return requestJson<LearnerProfileResponse>(
+        "/api/v1/profile",
+        { method: "GET" },
+        { ...config, signal: options?.signal },
+      );
+    },
+    updateMotivations(motivations, options) {
+      return requestJson<LearnerProfileResponse>(
+        "/api/v1/profile/motivations",
+        { method: "PUT", body: JSON.stringify({ motivations }) },
+        { ...config, signal: options?.signal },
+      );
+    },
+    skipMotivations(options) {
+      return requestJson<LearnerProfileResponse>(
+        "/api/v1/profile/motivations/skip",
+        { method: "POST" },
+        { ...config, signal: options?.signal },
+      );
+    },
+    setPersonalGoal(req, options) {
+      return requestJson<LearnerProfileResponse>(
+        "/api/v1/profile/goal",
+        { method: "PUT", body: JSON.stringify(req) },
+        { ...config, signal: options?.signal },
+      );
+    },
+    answerGoalCheck(req, options) {
+      return requestJson<LearnerProfileResponse>(
+        "/api/v1/profile/goal/check",
+        { method: "POST", body: JSON.stringify(req) },
+        { ...config, signal: options?.signal },
+      );
+    },
+    answerLevelProposal(accept, options) {
+      return requestJson<LearnerProfileResponse>(
+        "/api/v1/profile/level-proposal",
+        { method: "POST", body: JSON.stringify({ accept }) },
+        { ...config, signal: options?.signal },
+      );
+    },
+    setLearnerLevel(cefrBand, options) {
+      return requestJson<LearnerProfileResponse>(
+        "/api/v1/profile/level",
+        { method: "PUT", body: JSON.stringify({ cefr_band: cefrBand }) },
+        { ...config, signal: options?.signal },
+      );
+    },
+    updateLearnerPreferences(req, options) {
+      return requestJson<LearnerProfileResponse>(
+        "/api/v1/profile/preferences",
+        { method: "PATCH", body: JSON.stringify(req) },
+        { ...config, signal: options?.signal },
+      );
+    },
+    answerSpeechNudge(accepted, options) {
+      return requestJson<SpeechNudgeAnswerResponse>(
+        "/api/v1/profile/speech-nudge",
+        { method: "POST", body: JSON.stringify({ accepted }) },
         { ...config, signal: options?.signal },
       );
     },

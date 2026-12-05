@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   AlertCircle,
   BookOpen,
@@ -106,6 +106,8 @@ export function DetectiveChallengeCard({
       : null,
   );
 
+  const lastExcerptIdRef = useRef<string>(excerpt.excerpt_id);
+
   useEffect(() => {
     setSelectedIndex(
       excerpt.completed && excerpt.challenge.correctIndex !== undefined
@@ -139,11 +141,16 @@ export function DetectiveChallengeCard({
           }
         : null,
     );
+    const sameExcerpt = lastExcerptIdRef.current === excerpt.excerpt_id;
+    lastExcerptIdRef.current = excerpt.excerpt_id;
     setPracticeSentence(excerpt.practice_sentence || "");
-    setPracticeFeedback(
-      excerpt.practice_completed
-        ? { accepted: true, message: "Prática opcional registrada para este trecho!" }
-        : null,
+    // Keep the server's feedback when the parent only refreshed the same excerpt.
+    setPracticeFeedback((prev) =>
+      sameExcerpt && prev !== null
+        ? prev
+        : excerpt.practice_completed
+          ? { accepted: true, message: "Prática opcional registrada para este trecho!" }
+          : null,
     );
     setSubmitError(null);
   }, [excerpt]);
@@ -458,29 +465,32 @@ export function DetectiveChallengeCard({
                   </TactileButton>
                 </div>
 
-                <div className="flex flex-col gap-2 sm:flex-row">
-                  <input
-                    type="text"
-                    spellCheck={false}
-                    data-testid="music-practice-input"
-                    value={practiceSentence}
-                    onChange={(evt) => setPracticeSentence(evt.target.value)}
-                    placeholder={`Opcional: escreva 1 frase curta com "${excerpt.target_phrase}"...`}
-                    className="flex-1 rounded-xl border-2 border-slate-200 bg-surface-canvas px-3 py-2 text-xs font-semibold text-ink-primary placeholder:text-slate-400 focus:border-brand-cobalt focus:outline-none"
-                  />
-                  <TactileButton
-                    type="button"
-                    variant="cobalt"
-                    size="sm"
-                    isLoading={isSubmittingPractice}
-                    disabled={practiceSentence.trim().length < 4 || isSubmittingPractice}
-                    data-testid="music-practice-submit"
-                    onClick={() => void handleSubmitPracticeSentence()}
-                    rightIcon={<Send className="h-3.5 w-3.5" aria-hidden="true" />}
-                  >
-                    Fixar frase
-                  </TactileButton>
-                </div>
+                {/* v2 (p12): "multiple choice only" preference — no own-sentence invitation. */}
+                {attemptResult.practice_invited !== false && (
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <input
+                      type="text"
+                      spellCheck={false}
+                      data-testid="music-practice-input"
+                      value={practiceSentence}
+                      onChange={(evt) => setPracticeSentence(evt.target.value)}
+                      placeholder={`Opcional: escreva 1 frase curta com "${excerpt.target_phrase}"...`}
+                      className="flex-1 rounded-xl border-2 border-slate-200 bg-surface-canvas px-3 py-2 text-xs font-semibold text-ink-primary placeholder:text-slate-400 focus:border-brand-cobalt focus:outline-none"
+                    />
+                    <TactileButton
+                      type="button"
+                      variant="cobalt"
+                      size="sm"
+                      isLoading={isSubmittingPractice}
+                      disabled={practiceSentence.trim().length < 4 || isSubmittingPractice}
+                      data-testid="music-practice-submit"
+                      onClick={() => void handleSubmitPracticeSentence()}
+                      rightIcon={<Send className="h-3.5 w-3.5" aria-hidden="true" />}
+                    >
+                      Fixar frase
+                    </TactileButton>
+                  </div>
+                )}
 
                 {practiceFeedback && (
                   <p

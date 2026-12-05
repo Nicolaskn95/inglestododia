@@ -27,7 +27,7 @@ import type {
   CefrOnboardingResponse,
   CognitiveProfile,
 } from "@/shared/api/contracts";
-import { CEFR_BAND_DESCRIPTIONS } from "@/shared/lib/cefr-labels";
+import { CEFR_BAND_DESCRIPTIONS, formatCefrBandLabel } from "@/shared/lib/cefr-labels";
 import { cn } from "@/shared/lib/cn";
 import {
   Badge,
@@ -53,6 +53,7 @@ const TARGET_HIGH_CONFIDENCE_WORDS = 50;
 const MIN_ONBOARDING_WORDS = 5;
 const MIN_ONBOARDING_CHARS = 10;
 const CEFR_BAND_OPTIONS: readonly CefrBand[] = [
+  "pre_A1",
   "A1",
   "A2",
   "B1",
@@ -340,7 +341,7 @@ export function CefrOnboardingView({ apiClient }: CefrOnboardingViewProps) {
                         >
                           <div className="flex items-center justify-between">
                             <span className="font-display text-sm font-extrabold text-ink-primary">
-                              {band}
+                              {formatCefrBandLabel(band)}
                             </span>
                             {band === "B1" && (
                               <Badge variant="neutral">Padrão</Badge>

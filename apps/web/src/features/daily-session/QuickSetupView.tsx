@@ -22,6 +22,7 @@ import {
   WifiOff,
 } from "lucide-react";
 import { useOptionalAuth } from "@/features/auth/AuthContext";
+import { LearnerProfilePanel } from "@/features/learner-profile";
 import {
   MoodEnergyCheckIn,
   TabProfileToggle,
@@ -152,6 +153,8 @@ export function QuickSetupView({
   const [rehearsalRole, setRehearsalRole] = useState<string>("");
   // v2 (model p12): explicit choice to keep intensity on an agitated day (with warning).
   const [explicitIntensityChoice, setExplicitIntensityChoice] = useState<boolean>(false);
+  // v2 (model p12): explicit choice for more new content than today's default.
+  const [explicitMoreNewUnits, setExplicitMoreNewUnits] = useState<boolean>(false);
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
   const [submitError, setSubmitError] = useState<{
     readonly kind: "validation" | "network" | "server";
@@ -243,8 +246,10 @@ export function QuickSetupView({
           }
         : { session_type: "free" as const }),
       ...(isTabSupport && explicitIntensityChoice ? { explicit_intensity_choice: true } : {}),
+      ...(explicitMoreNewUnits ? { explicit_more_new_units: true } : {}),
     };
   }, [
+    explicitMoreNewUnits,
     customTopic,
     durationMinutes,
     energyMoodState,
@@ -595,6 +600,10 @@ export function QuickSetupView({
             </p>
           </div>
         )}
+
+        <div className="mb-6">
+          <LearnerProfilePanel client={client} isTabSupport={isTabSupport} />
+        </div>
 
         <form onSubmit={handleStartSession} noValidate className="space-y-6">
           {isTabSupport && (
@@ -1251,6 +1260,23 @@ export function QuickSetupView({
               </CardContent>
             </Card>
           )}
+
+          <label
+            data-testid="explicit-more-new-units"
+            className="flex items-start gap-2.5 px-1 text-xs font-semibold text-ink-secondary"
+          >
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={explicitMoreNewUnits}
+              disabled={isSubmitting}
+              onChange={(evt) => setExplicitMoreNewUnits(evt.target.checked)}
+            />
+            <span>
+              Hoje quero mais conteúdo novo do que o recomendado (se o padrão de hoje for só
+              revisão, você verá um aviso curto).
+            </span>
+          </label>
 
           {/* Action Bar */}
           <div className="flex flex-col gap-4 rounded-2xl border-2 border-slate-200 bg-white p-5 shadow-card sm:flex-row sm:items-center sm:justify-between">
