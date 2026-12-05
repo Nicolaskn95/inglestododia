@@ -52,6 +52,7 @@ _ALL_USER_COLLECTIONS: tuple[str, ...] = (
     "noticing_spans",
     "explicit_choices",
     "pending_occurrences",
+    "learner_profiles",
 )
 
 
@@ -477,6 +478,14 @@ class MemoryRAGRepositoryPort(Protocol):
         """List explicit choices recorded for user_id (optionally filtered by kind)."""
         ...
 
+    async def get_learner_profile(self, user_id: UUID) -> dict[str, object] | None:
+        """Return the learner profile (motivations, goal, preferences, nudges) or None."""
+        ...
+
+    async def upsert_learner_profile(self, user_id: UUID, data: Mapping[str, object]) -> None:
+        """Replace the learner profile document for user_id (model §7.2-§7.4)."""
+        ...
+
     async def save_noticing_span(self, span: NoticingSpanRecord) -> NoticingSpanRecord:
         """Persist a presented NoticingSpanRecord for 120s confirmation validation."""
         ...
@@ -614,6 +623,7 @@ class InMemoryMemoryRAGRepository:
         self._transcripts: dict[tuple[UUID, UUID], dict[str, object]] = {}
         self._friction_events: list[AffectiveFrictionEvent] = []
         self._explicit_choices: list[dict[str, object]] = []
+        self._learner_profiles: dict[UUID, dict[str, object]] = {}
         self._noticing_spans: dict[tuple[UUID, UUID], NoticingSpanRecord] = {}
         self._review_logs: list[ReviewLogRecord] = []
         self._sessions: dict[tuple[UUID, UUID], dict[str, object]] = {}
@@ -996,6 +1006,17 @@ class InMemoryMemoryRAGRepository:
             if rec["user_id"] == str(user_id) and (kind is None or rec["kind"] == kind)
         ]
 
+    async def get_learner_profile(self, user_id: UUID) -> dict[str, object] | None:
+        """Return a copy of the in-memory learner profile."""
+        doc = self._learner_profiles.get(user_id)
+        return dict(doc) if doc is not None else None
+
+    async def upsert_learner_profile(self, user_id: UUID, data: Mapping[str, object]) -> None:
+        """Replace the in-memory learner profile."""
+        doc = dict(data)
+        doc["user_id"] = str(user_id)
+        self._learner_profiles[user_id] = doc
+
     async def save_noticing_span(self, span: NoticingSpanRecord) -> NoticingSpanRecord:
         """Persist a NoticingSpanRecord."""
         self._noticing_spans[(span.user_id, span.span_id)] = span.model_copy(deep=True)
@@ -1201,6 +1222,7 @@ class InMemoryMemoryRAGRepository:
                 "noticing_spans": len(self._noticing_spans),
                 "explicit_choices": len(self._explicit_choices),
                 "pending_occurrences": len(self._pending_occurrences),
+                "learner_profiles": len(self._learner_profiles),
             }
             self._users.clear()
             self._cefr_assessments.clear()
@@ -1214,6 +1236,7 @@ class InMemoryMemoryRAGRepository:
             self._noticing_spans.clear()
             self._explicit_choices.clear()
             self._pending_occurrences.clear()
+            self._learner_profiles.clear()
             return counts
 
 
@@ -1886,6 +1909,20 @@ class MongoVectorRAGRepository:
             query["kind"] = kind
         cursor = self._db["explicit_choices"].find(query).sort("created_at", 1)
         return [{k: v for k, v in doc.items() if k != "_id"} async for doc in cursor]
+
+    async def get_learner_profile(self, user_id: UUID) -> dict[str, object] | None:
+        """Return the learner profile document from learner_profiles."""
+        doc = await self._db["learner_profiles"].find_one({"_id": str(user_id)})
+        if doc is None:
+            return None
+        return {k: v for k, v in doc.items() if k != "_id"}
+
+    async def upsert_learner_profile(self, user_id: UUID, data: Mapping[str, object]) -> None:
+        """Replace the learner profile document in learner_profiles."""
+        doc = dict(data)
+        doc["_id"] = str(user_id)
+        doc["user_id"] = str(user_id)
+        await self._db["learner_profiles"].replace_one({"_id": str(user_id)}, doc, upsert=True)
 
     async def save_noticing_span(self, span: NoticingSpanRecord) -> NoticingSpanRecord:
         """Persist a NoticingSpanRecord for 120s confirmation validation."""

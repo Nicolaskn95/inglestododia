@@ -20,6 +20,7 @@ from features.fsrs_scheduler.schemas import (
     TaskMeasureType,
 )
 from features.fsrs_scheduler.service import FSRSSchedulerService
+from features.learner_profile.service import load_learner_profile
 from features.memory_rag.ingestion import (
     CHUNK_DEDUP_MIN_COSINE,
     DEBT_FREEZE_THRESHOLD_SEC,
@@ -67,7 +68,16 @@ from features.session_orch.tab_adaptation import (
     TAB_PACING_GUARD_SESSIONS_THRESHOLD,
 )
 
-_CEFR_RANK: dict[str, int] = {"A1": 1, "A2": 2, "B1": 3, "B2": 4, "C1": 5, "C2": 6}
+_CEFR_RANK: dict[str, int] = {
+    "PRE_A1": 0,
+    "pre_A1": 0,
+    "A1": 1,
+    "A2": 2,
+    "B1": 3,
+    "B2": 4,
+    "C1": 5,
+    "C2": 6,
+}
 XP_MUSIC_CORRECT: int = 15
 XP_MUSIC_EFFORT: int = 5
 XP_MUSIC_PRACTICE_BONUS: int = 10
@@ -632,6 +642,10 @@ class MusicImmersionService:
             # Expression is registered only from the learner's own sentence (practice step).
             fsrs_skipped_reason = MUSIC_CHUNK_NEEDS_OWN_SENTENCE_PT
         _ = energy_mood
+        learner_profile = await load_learner_profile(self._rag_repo, user_id)
+        practice_invited = not learner_profile.preferences.multiple_choice_only
+        if not practice_invited:
+            fsrs_skipped_reason = None
 
         attempt_record = MusicAttemptRecord(
             attempt_id=prior_attempt.attempt_id if prior_attempt else uuid4(),
@@ -660,6 +674,7 @@ class MusicImmersionService:
             xp_awarded=xp_delta,
             fsrs_unit_id=fsrs_unit_id,
             fsrs_skipped_reason=fsrs_skipped_reason,
+            practice_invited=practice_invited,
             gamification=updated_gam,
         )
 

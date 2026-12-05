@@ -35,6 +35,7 @@ from features.auth.router import router as auth_router
 from features.cefr_assessment.router import router as cefr_router
 from features.feedback_loop.router import router as feedback_router
 from features.fsrs_scheduler.scheduler_port import FSRSSchedulerPort, PyFSRSSchedulerAdapter
+from features.learner_profile.router import router as learner_profile_router
 from features.memory_rag.repository import (
     InMemoryMemoryRAGRepository,
     MemoryRAGRepositoryPort,
@@ -208,6 +209,7 @@ def create_app(
     application.include_router(noticing_router)
     application.include_router(music_router)
     application.include_router(telemetry_router)
+    application.include_router(learner_profile_router)
 
     return application
 

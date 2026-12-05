@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Literal, cast
 from uuid import UUID, uuid4
 
@@ -48,6 +48,13 @@ from features.fsrs_scheduler.schemas import (
     TaskMeasureType,
 )
 from features.fsrs_scheduler.service import FSRSSchedulerService
+from features.learner_profile.policy import (
+    WELCOME_BACK_MESSAGE_PT,
+    compute_speech_share,
+    decide_speech_nudge,
+    is_returning_after_absence,
+)
+from features.learner_profile.service import load_learner_profile, save_learner_profile
 from features.memory_rag.ingestion import (
     ERROR_DEDUP_MIN_COSINE,
     FILLER_ONLY_TOKENS,
@@ -451,6 +458,10 @@ class SessionOrchestrationService:
         now_utc = self._clock.now_utc()
         profile = await self._repository.get_user_profile(user_id)
         resolved_profile = _resolve_cognitive_profile(profile, cognitive_profile)
+        if resolved_profile == "tab_support":
+            learner_profile = await load_learner_profile(self._repository, user_id)
+            if learner_profile.preferences.adaptations_disabled:
+                resolved_profile = "standard"
         grace_days = _streak_grace_days(resolved_profile)
         cefr_band = (
             str(profile["cefr_band"])
@@ -586,6 +597,10 @@ class SessionOrchestrationService:
         now_utc = self._clock.now_utc()
         profile = await self._repository.get_user_profile(user_id)
         resolved_profile = _resolve_cognitive_profile(profile, cognitive_profile)
+        learner_profile = await load_learner_profile(self._repository, user_id)
+        if resolved_profile == "tab_support" and learner_profile.preferences.adaptations_disabled:
+            # v2 (p12): the learner explicitly turned adaptations off; TAB stays declared.
+            resolved_profile = "standard"
         is_tab = resolved_profile == "tab_support"
         grace_days = _streak_grace_days(resolved_profile)
         cefr_band = (
@@ -653,6 +668,22 @@ class SessionOrchestrationService:
                 },
             )
             explicit_warnings.append(warning_for(ExplicitChoiceKind.INTENSITY_ON_ACCELERATED))
+
+        # v2 (p6): after an absence longer than the margin, the first session is lighter.
+        raw_gamification_before = await self._repository.get_gamification(user_id)
+        last_active_raw = (
+            raw_gamification_before.get("last_active_local_date")
+            if raw_gamification_before
+            else None
+        )
+        today_local = date.fromisoformat(local_date_str(now_utc, user_timezone))
+        returning_after_absence = is_returning_after_absence(
+            last_active_local_date=(
+                date.fromisoformat(last_active_raw) if isinstance(last_active_raw, str) else None
+            ),
+            today_local=today_local,
+            streak_grace_days=grace_days,
+        )
 
         recent_summaries = await self._repository.list_recent_episodic_summaries(
             user_id=user_id,
@@ -749,6 +780,41 @@ class SessionOrchestrationService:
             active_target_items = list(context_bundle.target_items)
             tab_context = None
 
+        restricts_new_units = (
+            returning_after_absence
+            or len(active_target_items) < len(context_bundle.target_items)
+            or context_bundle.calibration_mode == "downshift"
+        )
+        if request.explicit_more_new_units and restricts_new_units:
+            await self._repository.record_explicit_choice(
+                user_id=user_id,
+                kind=ExplicitChoiceKind.MORE_NEW_UNITS.value,
+                created_at=now_utc,
+                context={
+                    "returning_after_absence": returning_after_absence,
+                    "default_targets": len(active_target_items),
+                },
+            )
+            explicit_warnings.append(warning_for(ExplicitChoiceKind.MORE_NEW_UNITS))
+            active_target_items = list(context_bundle.target_items)
+        elif returning_after_absence:
+            # Only consolidation today; overdue reviews keep flowing within the daily cap.
+            active_target_items = []
+
+        speech_nudge = decide_speech_nudge(
+            speech_share=compute_speech_share(
+                await self._repository.list_recent_sessions(user_id=user_id, limit=100),
+                now_utc=now_utc,
+            ),
+            threshold=get_settings().speech_nudge_threshold,
+            modality=request.modality.value,
+            is_tab=is_tab,
+            energy_mood_state=resolved_energy_mood,
+            nudge_state=learner_profile.speech_nudge,
+            motivations=learner_profile.motivations,
+            now_utc=now_utc,
+        )
+
         consolidated_texts = [
             item.unit.canonical_text for item in context_bundle.consolidated_items
         ]
@@ -812,7 +878,13 @@ class SessionOrchestrationService:
         min_w, max_w = _WORD_COUNT_TARGETS[request.duration_minutes]
         if is_tab:
             cefr_scale = (
-                0.45 if cefr_band.upper() == "A1" else 0.70 if cefr_band.upper() == "A2" else 1.0
+                0.35
+                if cefr_band.upper() == "PRE_A1"
+                else 0.45
+                if cefr_band.upper() == "A1"
+                else 0.70
+                if cefr_band.upper() == "A2"
+                else 1.0
             )
             mood_scale = (
                 0.70
@@ -914,10 +986,28 @@ class SessionOrchestrationService:
             explicit_choice_warning=" ".join(explicit_warnings) or None,
             pending_error_node_ids=resumed_pending_ids,
             energy_mood_declared=mood_declared,
+            speech_nudge=speech_nudge,
+            returning_after_absence=returning_after_absence,
+            welcome_back_message_pt=(WELCOME_BACK_MESSAGE_PT if returning_after_absence else None),
             created_at=now_utc,
             updated_at=now_utc,
         )
         await self._repository.save_session(session_doc.model_dump(mode="json"))
+        if speech_nudge is not None and speech_nudge.kind == "invite":
+            await save_learner_profile(
+                self._repository,
+                learner_profile.model_copy(
+                    update={
+                        "speech_nudge": learner_profile.speech_nudge.model_copy(
+                            update={
+                                "last_offered_at": now_utc,
+                                "last_offered_session_id": session_id,
+                            }
+                        )
+                    }
+                ),
+                now_utc=now_utc,
+            )
         resumed_turns: list[FeedbackTurnResponse] = []
         for err_id in resumed_pending_ids:
             unit = await self._repository.get_learning_unit(user_id=user_id, unit_id=err_id)
@@ -1472,8 +1562,16 @@ class SessionOrchestrationService:
             if session_doc.cognitive_profile == "tab_support"
             else None
         )
+        turn_learner_profile = await load_learner_profile(self._repository, user_id)
+        active_goal = turn_learner_profile.personal_goal
+        goal_kwargs: dict[str, str] = (
+            {"personal_goal": active_goal.description}
+            if active_goal is not None and active_goal.status == "active"
+            else {}
+        )
         if tab_context is not None:
             analysis = await self._gemini_client.analyze_production(
+                **goal_kwargs,
                 modality=modality.value,
                 session_mode=session_doc.session_mode.value,
                 session_track=session_doc.session_track.value,
@@ -1487,6 +1585,7 @@ class SessionOrchestrationService:
             )
         else:
             analysis = await self._gemini_client.analyze_production(
+                **goal_kwargs,
                 modality=modality.value,
                 session_mode=session_doc.session_mode.value,
                 session_track=session_doc.session_track.value,
@@ -1496,6 +1595,19 @@ class SessionOrchestrationService:
                 text_input=text_input,
                 audio_bytes=audio_bytes,
                 audio_mime_type=audio_mime_type,
+            )
+
+        if analysis.goal_achievement_mention and goal_kwargs:
+            # v2 (p24): ask the learner on the next screen; the status never changes here.
+            await save_learner_profile(
+                self._repository,
+                turn_learner_profile.model_copy(
+                    update={
+                        "goal_achievement_flagged_at": now_utc,
+                        "goal_check_snoozed_until": None,
+                    }
+                ),
+                now_utc=now_utc,
             )
 
         # Raw transcript is strictly segregated outside vector collections.

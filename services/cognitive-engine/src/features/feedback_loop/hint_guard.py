@@ -144,7 +144,11 @@ def build_word_bank_cues(
 ) -> list[str]:
     """Return real, click-to-insert English sentence starters calibrated to CEFR band."""
     band = cefr_band.strip().upper()
-    bank = _CATEGORY_WORD_BANK_NOVICE if band in {"A1", "A2"} else _CATEGORY_WORD_BANK_INTERMEDIATE
+    bank = (
+        _CATEGORY_WORD_BANK_NOVICE
+        if band in {"PRE_A1", "A1", "A2"}
+        else _CATEGORY_WORD_BANK_INTERMEDIATE
+    )
     return list(bank.get(error_category, ("Today I", "Every day I", "In my routine, I")))
 
 
@@ -157,7 +161,7 @@ def build_tab_feedback_note_pt(
 ) -> str:
     """Return calm PT-BR guidance tailored to TAB energy mood, CEFR band, and feedback stage."""
     band = cefr_band.strip().upper()
-    is_novice = band in {"A1", "A2"}
+    is_novice = band in {"PRE_A1", "A1", "A2"}
     if stage == "stage_1_prompt":
         if energy_mood_state == "low_energy":
             return (

@@ -16,6 +16,7 @@ from features.feedback_loop.schemas import (
     Stage2RecastResponse,
 )
 from features.fsrs_scheduler.schemas import MemoryStage
+from features.learner_profile.schemas import SpeechNudgeDTO
 from features.memory_rag.schemas import (
     IngestionCandidateChunk,
     IngestionReport,
@@ -117,6 +118,8 @@ class CreateSessionRequest(BaseModel):
     session_type: SessionType = SessionType.FREE
     rehearsal_spec: RehearsalSpec | None = None
     explicit_intensity_choice: bool = False
+    # v2 (p12): explicit choice for more new content than today's default allows.
+    explicit_more_new_units: bool = False
 
     @model_validator(mode="after")
     def _validate_mode_track_and_custom_topic(self) -> CreateSessionRequest:
@@ -334,6 +337,11 @@ class SessionBootstrapResponse(BaseModel):
     session_type: SessionType = SessionType.FREE
     rehearsal_spec: RehearsalSpec | None = None
     explicit_choice_warning: str | None = None
+    # v2 (p5, p13): one short speaking invitation, or a reconnection message.
+    speech_nudge: SpeechNudgeDTO | None = None
+    # v2 (p6): first session after an absence longer than the margin starts lighter.
+    returning_after_absence: bool = False
+    welcome_back_message_pt: str | None = None
     created_at: datetime
 
     @field_validator("created_at")
@@ -578,6 +586,11 @@ class SessionDocument(BaseModel):
     session_type: SessionType = SessionType.FREE
     rehearsal_spec: RehearsalSpec | None = None
     explicit_choice_warning: str | None = None
+    # v2 (p5, p13): one short speaking invitation, or a reconnection message.
+    speech_nudge: SpeechNudgeDTO | None = None
+    # v2 (p6): first session after an absence longer than the margin starts lighter.
+    returning_after_absence: bool = False
+    welcome_back_message_pt: str | None = None
     created_at: datetime
     updated_at: datetime
     completed_at: datetime | None = None
@@ -621,5 +634,8 @@ class SessionDocument(BaseModel):
             session_type=self.session_type,
             rehearsal_spec=self.rehearsal_spec,
             explicit_choice_warning=self.explicit_choice_warning,
+            speech_nudge=self.speech_nudge,
+            returning_after_absence=self.returning_after_absence,
+            welcome_back_message_pt=self.welcome_back_message_pt,
             created_at=self.created_at,
         )

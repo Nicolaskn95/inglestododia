@@ -42,6 +42,8 @@ MAX_CONTEXT_EXAMPLES_FIFO: int = 5
 _TOKEN_RE = re.compile(r"[a-zA-Z0-9']+")
 
 CEFR_ORDER: dict[str, int] = {
+    "PRE_A1": 0,
+    "pre_A1": 0,
     "A1": 1,
     "A2": 2,
     "B1": 3,

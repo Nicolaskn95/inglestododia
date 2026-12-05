@@ -563,7 +563,7 @@ def build_semantic_clusters(
     bounded_max = max(1, min(max_items_per_cluster, TAB_MAX_CLUSTER_ITEMS))
     normalized_cefr = cefr_band.strip().upper()
     if not consolidated_items:
-        if normalized_cefr == "A1":
+        if normalized_cefr in {"PRE_A1", "A1"}:
             cluster_table = _NOVICE_A1_CLUSTERS_BY_TRACK
         elif normalized_cefr == "A2":
             cluster_table = _NOVICE_A2_CLUSTERS_BY_TRACK
@@ -613,7 +613,7 @@ def build_sentence_starters(
     """Build 2-3 concrete English sentence starters calibrated to CEFR, track, and active focus."""
     bounded_limit = max(2, min(limit, 3))
     normalized_cefr = cefr_band.strip().upper()
-    if normalized_cefr == "A1":
+    if normalized_cefr in {"PRE_A1", "A1"}:
         if single_category_focus and single_category_focus in _NOVICE_A1_STARTERS_BY_FOCUS:
             candidates = _NOVICE_A1_STARTERS_BY_FOCUS[single_category_focus]
         else:
@@ -649,7 +649,7 @@ def _build_item_hints(
 ) -> dict[str, str]:
     """Build inline contextual explanations (PT-BR for A1/A2 novices per Sweller CLT)."""
     normalized_cefr = cefr_band.strip().upper()
-    is_novice = normalized_cefr in {"A1", "A2"}
+    is_novice = normalized_cefr in {"PRE_A1", "A1", "A2"}
     unit_examples: dict[str, str] = {}
     for entry in consolidated_items:
         text = entry.unit.canonical_text.strip()

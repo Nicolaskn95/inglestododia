@@ -254,6 +254,8 @@ class MusicAttemptResponse(BaseModel):
     xp_awarded: int = Field(ge=0)
     fsrs_unit_id: UUID | None = None
     fsrs_skipped_reason: str | None = None
+    # v2 (p12): False when the learner chose "multiple choice only" (preference respected).
+    practice_invited: bool = True
     gamification: GamificationSnapshot
 
 
